@@ -10,7 +10,7 @@ permissions:
 jobs:
   adr-management:
     if: github.actor != 'github-actions[bot]'
-    uses: jmmaloney4/sector7/.github/workflows/adr-management.yml@0e188fa1949d199ca57bdd6ab284e609fed50c84 # main
+    uses: jmmaloney4/sector7/.github/workflows/adr-management.yml@6e0f86381beb45383d829a18ff8b63799c71c234 # main
     with:
       runs-on: '["self-hosted", "light"]'
       repository: ${{ github.repository }}
