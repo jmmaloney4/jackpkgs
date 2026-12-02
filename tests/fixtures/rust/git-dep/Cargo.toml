@@ -1,0 +1,9 @@
+# Not part of the fixture workspace: a standalone app with one git dependency,
+# used to run real cargo against the generated source replacement.
+[package]
+name = "git-dep-app"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+gitdep = { git = "https://example.invalid/gitdep.git", rev = "0123456789abcdef0123456789abcdef01234567" }

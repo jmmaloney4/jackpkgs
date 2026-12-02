@@ -167,6 +167,7 @@ This flake exposes reusable flake-parts modules under `inputs.jackpkgs.flakeModu
 - `kubeconfig` — Pulumi-backed `just kubeconfig` recipe and `KUBECONFIG` devShell fragment.
 - `lsp` — optional lightweight LSP servers on the composed devShell PATH.
 - `lean` — Nix-built Lean 4 toolchains, dependency closures (with Nix-provided precompiled Mathlib) and sandboxed `lake build` packages; see [Lean projects](#lean-projects).
+- `rust` — cargo workspace builds: fenix toolchain platform, one shared vendored dependency tree, per-crate packages, a clippy check and a devshell fragment; see [Rust workspaces](#rust-workspaces).
 
 Loaded only via `flakeModules.default` (files exist; no named `flakeModules.<name>`):
 
@@ -208,6 +209,7 @@ flake-parts.lib.mkFlake { inherit inputs; } {
     inputs.jackpkgs.flakeModules.kubeconfig
     inputs.jackpkgs.flakeModules.lsp
     inputs.jackpkgs.flakeModules.lean
+    inputs.jackpkgs.flakeModules.rust
   ];
 }
 ```
@@ -613,6 +615,13 @@ back.
     }
     ```
 
+- rust (`flakeModules.rust`, `modules/flake-parts/rust.nix`; also in `flakeModules.default`)
+
+  - Builds members of a cargo workspace as `packages.<name>`, all from one source set and one vendored dependency tree (`packages.cargo-vendor-dir`). See [Rust workspaces](#rust-workspaces) and ADR-053.
+  - Top-level options under `jackpkgs.rust`: `enable` (bool, default `false`), `workspaceRoot` (path, default `jackpkgs.projectRoot`), `extraSourceDirs` (list of strings), `crates.<name>.{subdir, pname, version, doCheck, extraArgs}`, `cargoLock.outputHashes`, `clippy.{enable, denyWarnings, noiseNames}`, `devshell.vendoredSources` (`"git"` | `"all"` | `"off"`, default `"git"`).
+  - Per-system options: `jackpkgs.rust.toolchain.{cargo, rustc, clippy, rustfmt, rust-analyzer, rust-src}` (defaults: fenix stable).
+  - Outputs: `packages.<crate>`, `packages.cargo-vendor-dir`, `checks.rust-clippy`, `jackpkgs.outputs.{rustPlatform, rustWorkspaceSrc, rustCargoDeps, rustDevShell}`.
+
 - lean (`flakeModules.lean`, `modules/flake-parts/lean.nix`)
 
   - Imports `lean-recipes.nix` (see [internal companion modules](#flake-parts-modules)) for `just lean-toolchain-fetch <version>`.
@@ -923,6 +932,28 @@ jackpkgs.checks.python.numpydoc = {
   - `jackpkgs.projectRoot` is a Nix path (e.g., `inputs.self.outPath` or `./.`), or an absolute path converted via `builtins.toPath`.
   - Keep option values as relative strings; modules will resolve them.
 - See ADR-004 for details and troubleshooting: `docs/internal/designs/004-project-root-resolution.md`.
+
+### Rust workspaces
+
+`jackpkgs.rust` builds a cargo workspace with Nix and develops it from the same sources (ADR-053). The root `Cargo.toml` must be a virtual workspace (`[workspace]`, no `[package]`) with a committed `Cargo.lock`; `members` are derived from it (literal paths or a trailing `/*`), so adding a crate to the manifest needs no Nix edit.
+
+```nix
+{
+  imports = [ inputs.jackpkgs.flakeModules.default ];  # flakeModules.rust alone also needs pkgs, project-root and devshell
+  jackpkgs.rust = {
+    enable = true;
+    crates.broker.subdir = "crates/broker";
+    # git dependencies need their hashes, as for importCargoLock:
+    # cargoLock.outputHashes."some-crate-0.1.0" = "sha256-...";
+  };
+}
+```
+
+- `packages.broker` is a `buildRustPackage` of that member (`buildAndTestSubdir`, `cargo test` on by default). A `subdir` that is not a workspace member fails evaluation.
+- `packages.cargo-vendor-dir` is the one vendored dependency tree every crate, `checks.rust-clippy` and the devshell use.
+- `jackpkgs.outputs.rustPlatform` is the toolchain platform (`makeRustPlatform` over `jackpkgs.rust.toolchain`, with nixpkgs' `cargoUseSystemLibs` opted out so `aws-lc-sys`/rustls builds keep working). Use it with `jackpkgs.outputs.rustCargoDeps` and `rustWorkspaceSrc` for builds the module does not describe.
+- The devshell carries cargo, rustc, clippy, rustfmt and rust-analyzer. With `devshell.vendoredSources = "git"` (default) it also writes a generated, marker-guarded `<workspace>/.cargo/config.toml` replacing the `Cargo.lock` git sources with the vendor tree, so bare `cargo` and Nix compile the same git dependencies; `"all"` replaces crates.io too (offline, `cargo add` stops resolving). Add `.cargo/` to `.gitignore`; a hand-written `.cargo/config.toml` is never overwritten. If `jackpkgs.lsp.rust.enable` is also set, set `toolchain.rust-analyzer = null` or one of them is redundant.
+- Images: use `container` (`jackpkgs.images.images.<name>.packages = [ config.packages.broker ]`); this module adds no image abstraction.
 
 ### Lean projects
 

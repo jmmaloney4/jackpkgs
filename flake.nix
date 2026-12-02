@@ -680,6 +680,12 @@
             nodejs-module = import ./tests/nodejs-module.nix {
               inherit lib inputs;
             };
+            rust-workspace = import ./tests/rust-workspace.nix {
+              inherit lib;
+            };
+            rust-module = import ./tests/rust-module.nix {
+              inherit lib inputs;
+            };
             helm-chart = import ./tests/helm-chart.nix {
               inherit lib pkgs;
             };
@@ -764,6 +770,14 @@
           # Behaviour of the FOD canonicaliser on a synthetic tree (ADR-052).
           // lib.mapAttrs' (name: drv: lib.nameValuePair "lean-${name}" drv) (
             import ./tests/lean-prune.nix {inherit lib pkgs;}
+          )
+          # jackpkgs.rust built end to end against tests/fixtures/rust/workspace
+          # (ADR-053): crate builds with `cargo test`, clippy, the binary, and
+          # the devshell hook. Individual so a failure names its concern.
+          // lib.mapAttrs' (name: drv: lib.nameValuePair "rust-fixture-${name}" drv) (
+            import ./tests/rust-fixture.nix {
+              inherit inputs lib pkgs system;
+            }
           )
           # The shared NixOS module set instantiated with every module enabled
           # (ADR-051, garden#2074 Part B PR 2); value-level behaviour is the

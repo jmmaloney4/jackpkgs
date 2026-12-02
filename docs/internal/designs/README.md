@@ -71,6 +71,7 @@ If an ADR is superseded, add cross-links in both directions.
 | 050 | [Patching Nixpkgs Packages In Place](050-patching-nixpkgs-packages-in-place.md)                                              | Deprecated |
 | 051 | [Shared NixOS / nix-darwin / Home Manager Module Conventions](051-shared-nixos-darwin-home-manager-module-conventions.md)    | Accepted   |
 | 052 | [Lake Builds with Nix-Provided Precompiled Dependencies](052-lake-builds-with-nix-prebuilt-dependencies.md)                  | Proposed   |
+| 053 | [`jackpkgs.rust` — cargo workspace builds with one shared vendor tree](053-rust-flake-module.md)                             | Proposed   |
 
 ## Template
 

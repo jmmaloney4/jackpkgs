@@ -18,5 +18,6 @@
     (import ./lsp.nix {inherit jackpkgsInputs;})
     (import ./lean.nix {inherit jackpkgsInputs;})
     (import ./author-gate.nix {inherit jackpkgsInputs;})
+    (import ./rust.nix {inherit jackpkgsInputs;})
   ];
 }
