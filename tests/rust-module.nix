@@ -54,10 +54,12 @@ in {
   };
 
   testClippyCheckCanBeDisabled = {
-    expr = builtins.attrNames (getPerSystem {
-      crates = standardCrates;
-      clippy.enable = false;
-    }).checks;
+    expr =
+      builtins.attrNames
+      (getPerSystem {
+        crates = standardCrates;
+        clippy.enable = false;
+      }).checks;
     expected = [];
   };
 
@@ -144,18 +146,21 @@ in {
   };
 
   testDevShellHookAllModeInstallsConfig = {
-    expr = lib.hasInfix "install -m 0644" (getPerSystem {
-      crates = standardCrates;
-      devshell.vendoredSources = "all";
-    }).jackpkgs.outputs.rustDevShell.shellHook;
+    expr =
+      lib.hasInfix "install -m 0644"
+      (getPerSystem {
+        crates = standardCrates;
+        devshell.vendoredSources = "all";
+      }).jackpkgs.outputs.rustDevShell.shellHook;
     expected = true;
   };
 
   testDevShellHookOffModeIsEmpty = {
-    expr = (getPerSystem {
-      crates = standardCrates;
-      devshell.vendoredSources = "off";
-    }).jackpkgs.outputs.rustDevShell.shellHook;
+    expr =
+      (getPerSystem {
+        crates = standardCrates;
+        devshell.vendoredSources = "off";
+      }).jackpkgs.outputs.rustDevShell.shellHook;
     expected = "";
   };
 }

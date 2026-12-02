@@ -41,12 +41,10 @@ Consumer interface, top level (`jackpkgs.rust`):
 - `clippy.{enable, denyWarnings, noiseNames}`
 - `devshell.vendoredSources` = `"git"` (default) | `"all"` | `"off"`
 
-Per-system: `jackpkgs.rust.toolchain.{cargo, rustc, clippy, rustfmt,
-rust-analyzer, rust-src}` (typed packages, defaulting to fenix stable).
+Per-system: `jackpkgs.rust.toolchain.{cargo, rustc, clippy, rustfmt, rust-analyzer, rust-src}` (typed packages, defaulting to fenix stable).
 
 Outputs: `packages.<name>`, `packages.cargo-vendor-dir`, `checks.rust-clippy`,
-`jackpkgs.outputs.{rustPlatform, rustWorkspaceSrc, rustCargoDeps,
-rustDevShell}`, and the devshell fragment appended to
+`jackpkgs.outputs.{rustPlatform, rustWorkspaceSrc, rustCargoDeps, rustDevShell}`, and the devshell fragment appended to
 `jackpkgs.shell.inputsFrom`.
 
 Rules the module enforces rather than documents:
@@ -83,8 +81,7 @@ shared source/vendor tree, and wires packages, clippy and the devshell.
 Interface: about nine options; hides the platform opt-out, the source cut, the
 vendoring, the per-crate recipe and the devshell source replacement.
 
-**Design B: a library of builders** (`jackpkgs.lib.rust.mkWorkspace { root;
-crates; } -> { packages, checks, devShell }`), with no module options. Smaller
+**Design B: a library of builders** (`jackpkgs.lib.rust.mkWorkspace { root; crates; } -> { packages, checks, devShell }`), with no module options. Smaller
 to write and trivially usable outside flake-parts, and it matches how zeus
 structures `nix/lib/`. Rejected: every consumer then re-does the wiring that
 is the actual repeated part (merging into `packages`/`checks`, adding the

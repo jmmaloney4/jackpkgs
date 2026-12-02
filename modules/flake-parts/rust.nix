@@ -265,10 +265,9 @@ in {
     }: let
       tc = config.jackpkgs.rust.toolchain;
       pkgs = config.jackpkgs.pkgs;
-      lockFile =
-        assert lib.assertMsg (builtins.pathExists (cfg.workspaceRoot + "/Cargo.lock"))
-        "jackpkgs.rust: ${toString cfg.workspaceRoot}/Cargo.lock is missing; run `cargo generate-lockfile` and commit it (builds are offline and need the lock).";
-          cfg.workspaceRoot + "/Cargo.lock";
+      lockFile = assert lib.assertMsg (builtins.pathExists (cfg.workspaceRoot + "/Cargo.lock"))
+      "jackpkgs.rust: ${toString cfg.workspaceRoot}/Cargo.lock is missing; run `cargo generate-lockfile` and commit it (builds are offline and need the lock).";
+        cfg.workspaceRoot + "/Cargo.lock";
 
       # nixpkgs 2074cc6 added `cargoUseSystemLibs` to cargoSetupHook. It exports
       # AWS_LC_SYS_USE_SYSTEM=1, OPENSSL_NO_VENDOR=1, ZSTD_SYS_USE_PKG_CONFIG=1
@@ -330,13 +329,15 @@ in {
         inherit (cfg.cargoLock) outputHashes;
       };
 
-      crateChecks = lib.mapAttrs (
-        name: crate:
-          workspace.assertMember {
-            crate = name;
-            inherit (crate) subdir;
-          }
-      ) cfg.crates;
+      crateChecks =
+        lib.mapAttrs (
+          name: crate:
+            workspace.assertMember {
+              crate = name;
+              inherit (crate) subdir;
+            }
+        )
+        cfg.crates;
 
       mkCrate = name: crate:
         rustPlatform.buildRustPackage ({
@@ -416,10 +417,9 @@ in {
     in {
       # Forcing the crate assertions with the attribute set means a bad `subdir`
       # fails `nix flake show`, not only a build of that one crate.
-      packages =
-        assert lib.all (x: x) (lib.attrValues crateChecks);
-        assert lib.assertMsg (!(cfg.crates ? cargo-vendor-dir)) "jackpkgs.rust.crates: `cargo-vendor-dir` is reserved for the shared vendor tree.";
-          lib.mapAttrs mkCrate cfg.crates // {cargo-vendor-dir = vendor;};
+      packages = assert lib.all (x: x) (lib.attrValues crateChecks);
+      assert lib.assertMsg (!(cfg.crates ? cargo-vendor-dir)) "jackpkgs.rust.crates: `cargo-vendor-dir` is reserved for the shared vendor tree.";
+        lib.mapAttrs mkCrate cfg.crates // {cargo-vendor-dir = vendor;};
 
       checks = lib.optionalAttrs cfg.clippy.enable {rust-clippy = clippyCheck;};
 
