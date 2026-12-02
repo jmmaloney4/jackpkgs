@@ -15,6 +15,11 @@
 # might not (a `--`, or more than one `--addr`) gets no token. It then fails with a
 # 401, rather than sending a token somewhere this list never checked.
 #
+# The list also names each host's Dex connector, and the login goes straight to it.
+# A token carries the groups of the one org whose connector admitted it, so another
+# connector's token is refused. This is convenience: the route's group check is the
+# control. A connector id is the GitHub org (seven `deploy/platform/dex/connectors.ts`).
+#
 # Tokens are cached per host: a person can hold different logins for different
 # names, and a platform token is refused on a tenant name.
 #
@@ -72,7 +77,9 @@ pkgs.writeShellApplication {
     fi
     addr="''${addr%/}"
     case "$addr" in
-      https://loki.roomofrequirement.xyz | https://loki.cavinsresearch.io | https://loki.ergodic.cc) ;;
+      https://loki.roomofrequirement.xyz) connector=room-of-requirement ;;
+      https://loki.cavinsresearch.io) connector=cavinsresearch ;;
+      https://loki.ergodic.cc) connector=ergodicsystems ;;
       *) exec "$real" "$@" ;;
     esac
 
@@ -92,6 +99,7 @@ pkgs.writeShellApplication {
       --oidc-extra-scope=profile \
       --oidc-extra-scope=groups \
       --oidc-extra-scope=offline_access \
+      --oidc-auth-request-extra-params="connector_id=$connector" \
       --token-cache-dir="$cache" \
       "''${login_flags[@]}")"; then
       echo "logcli: could not get a Dex token for $host." >&2
