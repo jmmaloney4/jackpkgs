@@ -12,7 +12,7 @@
 
   fixtures = ./fixtures/rust;
 
-  getPerSystem = rustConfig:
+  getPerSystemAt = projectRoot: rustConfig:
     (flakeParts.evalFlakeModule {inherit inputs;} {
       systems = [system];
       imports = [
@@ -22,7 +22,7 @@
         (mod "rust")
         {
           _module.check = false;
-          jackpkgs.projectRoot = fixtures;
+          jackpkgs.projectRoot = projectRoot;
           jackpkgs.rust =
             {
               enable = true;
@@ -33,6 +33,11 @@
       ];
     }).config.perSystem
     system;
+
+  getPerSystem = getPerSystemAt fixtures;
+
+  # A project root that does not contain the workspace.
+  elsewhere = ../lib;
 
   standardCrates = {
     hello.subdir = "crates/hello";
@@ -163,6 +168,22 @@ in {
         devshell.vendoredSources = "all";
       }).jackpkgs.outputs.rustDevShell.shellHook;
     expected = true;
+  };
+
+  # The workspace sits outside the project root, so the hook cannot map it to a
+  # checkout path: refused, unless the hook is switched off.
+  testWorkspaceOutsideProjectRootRefusedForHook = {
+    expr = refuses (getPerSystemAt elsewhere {crates = standardCrates;}).jackpkgs.outputs.rustDevShell.shellHook;
+    expected = true;
+  };
+
+  testWorkspaceOutsideProjectRootAllowedWhenHookOff = {
+    expr =
+      (getPerSystemAt elsewhere {
+        crates = standardCrates;
+        devshell.vendoredSources = "off";
+      }).jackpkgs.outputs.rustDevShell.shellHook;
+    expected = "";
   };
 
   testDevShellHookOffModeIsEmpty = {
