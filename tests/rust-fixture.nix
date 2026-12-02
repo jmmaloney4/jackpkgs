@@ -73,6 +73,14 @@ in {
     grep -q 'leaving it alone' warnings.txt
     test "$(cat "$cfg")" = "$(printf '[build]\njobs = 1')"
 
+    # A workspace directory missing under the flake root is reported, not created.
+    mkdir "$TMPDIR/other"
+    touch "$TMPDIR/other/flake.nix"
+    cd "$TMPDIR/other"
+    bash ${hookScript} 2> missing.txt
+    grep -q 'no workspace directory' missing.txt
+    test ! -e "$TMPDIR/other/workspace"
+
     touch "$out"
   '';
 }

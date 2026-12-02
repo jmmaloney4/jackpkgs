@@ -939,7 +939,7 @@ jackpkgs.checks.python.numpydoc = {
 
 ```nix
 {
-  imports = [ inputs.jackpkgs.flakeModules.default ];  # or flakeModules.rust
+  imports = [ inputs.jackpkgs.flakeModules.default ];  # flakeModules.rust alone also needs pkgs, project-root and devshell
   jackpkgs.rust = {
     enable = true;
     crates.broker.subdir = "crates/broker";
