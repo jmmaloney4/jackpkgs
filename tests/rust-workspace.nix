@@ -110,7 +110,6 @@ in {
       git = "https://github.com/example/default"
       replace-with = "jackpkgs-vendored"
 
-
       [source.jackpkgs-vendored]
       directory = "/vendor"
     '';
