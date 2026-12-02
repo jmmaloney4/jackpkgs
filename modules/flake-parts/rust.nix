@@ -218,8 +218,8 @@ in {
         };
         rust-analyzer = mkOption {
           type = types.nullOr types.package;
-          default = config.jackpkgs.pkgs.rust-analyzer;
-          defaultText = "config.jackpkgs.pkgs.rust-analyzer";
+          default = fenixStable.rust-analyzer;
+          defaultText = "fenix stable rust-analyzer";
           description = "rust-analyzer for the devshell; null omits it.";
         };
         rust-src = mkOption {
