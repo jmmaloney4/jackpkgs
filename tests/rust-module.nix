@@ -121,8 +121,9 @@ in {
   };
 
   testDevShellIsInComposedShell = {
-    expr = builtins.elem ps.jackpkgs.outputs.rustDevShell ps.jackpkgs.shell.inputsFrom;
-    expected = true;
+    # Compared by drvPath: `==` on derivation attrsets walks `pkgs` itself.
+    expr = map (d: d.drvPath) ps.jackpkgs.shell.inputsFrom;
+    expected = [ps.jackpkgs.outputs.rustDevShell.drvPath];
   };
 
   # The fixture lock has no git sources, so git mode removes a stale generated
