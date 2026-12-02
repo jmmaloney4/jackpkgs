@@ -329,6 +329,8 @@ in {
     - `tyPackage` defaults to `pkgs.ty` (nixpkgs); the ty binary itself
     - `ruffPackage` defaults to the same dev-tools Python environment as `tyEnvironmentPackage`
     - `pulumiBackendUrl` (nullable string)
+  - `just auth` always runs a full login (`gcloud auth login --force`), so every run needs a browser or paste step; a stored login is never reused. If ADC needs reauth, run `just auth` rather than `gcloud auth application-default login`, which does not pin the account.
+  - `just auth-status` (when `jackpkgs.gcp.profile` is set) reports the gcloud credential and ADC separately.
   - `just auth` automatically passes `--no-launch-browser` to `gcloud auth login` when `SSH_CONNECTION` or `SSH_TTY` is set (remote sessions can't open a browser), so you paste the printed URL into a local browser instead.
   - Options under `jackpkgs.gcp` (declared in `modules/flake-parts/gcp.nix`, imported by `just`):
     - `iamOrg` (nullable string, default `null`) - GCP IAM organization domain for the `auth` recipe. When set, `just auth` uses `--account=$GCP_ACCOUNT_USER@<domain>` where `GCP_ACCOUNT_USER` defaults to `$USER`. Example: `iamOrg = "example.com";`

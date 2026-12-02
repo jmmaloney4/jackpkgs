@@ -50,6 +50,11 @@
         default = false;
       };
 
+      kubeconfig.enable = mkOption {
+        type = types.bool;
+        default = false;
+      };
+
       pulumi = {
         enable = mkOption {
           type = types.bool;
@@ -93,6 +98,19 @@
     };
 
   getPerSystemCfg = modules: (evalFlake modules).config.perSystem system;
+
+  # The infra recipes exactly as the module generates them.
+  infraJustfile = modules:
+    (getPerSystemCfg ([
+        (mkConfigModule {})
+        {
+          jackpkgs.pulumi = {
+            enable = true;
+            backendUrl = "gs://example-state";
+          };
+        }
+      ]
+      ++ modules)).just-flake.features.infra.justfile.text;
 
   mkTestPackage = name:
     builtins.derivation {
@@ -315,5 +333,34 @@ in {
       && lib.hasInfix "packages/app" testJustfile
       && lib.hasInfix "tools/cli" testJustfile;
     expected = true;
+  };
+
+  # Asserts on the recipe the module generates. Without --force, gcloud skips
+  # the web flow for a named account whose cached token is still fresh, even
+  # when the login itself needs reauth, and copies that credential to ADC (#497).
+  testJustAuthForcesLogin = {
+    expr = map (modules: lib.hasInfix " auth login --force --update-adc " (infraJustfile modules)) [
+      [{jackpkgs.gcp.iamOrg = "example.com";}]
+      []
+    ];
+    expected = [true true];
+  };
+
+  # gcloud and ADC are separate credentials: one can be usable while the other
+  # is dead, so auth-status probes each, and neither probe prints its token.
+  testJustAuthStatusProbesGcloudAndAdcSeparately = let
+    justfile = infraJustfile [{jackpkgs.gcp.iamOrg = "example.com";}];
+    probes = lib.filter (lib.hasInfix "print-access-token") (lib.splitString "\n" justfile);
+  in {
+    expr = {
+      count = lib.length probes;
+      gcloud = lib.any (lib.hasInfix "gcloud auth print-access-token --quiet >/dev/null 2>&1") probes;
+      adc = lib.any (lib.hasInfix "gcloud auth application-default print-access-token --quiet >/dev/null 2>&1") probes;
+    };
+    expected = {
+      count = 2;
+      gcloud = true;
+      adc = true;
+    };
   };
 }

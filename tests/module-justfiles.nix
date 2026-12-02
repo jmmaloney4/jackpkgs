@@ -339,7 +339,7 @@ in {
         GCP_ACCOUNT_USER="''${GCP_ACCOUNT_USER:-$USER}"
         GCLOUD_LOGIN_FLAGS=""
         if [ -n "''${SSH_CONNECTION:-}" ] || [ -n "''${SSH_TTY:-}" ]; then GCLOUD_LOGIN_FLAGS="--no-launch-browser"; fi
-        ${mockGetExe null} auth login --update-adc $GCLOUD_LOGIN_FLAGS --account=$GCP_ACCOUNT_USER@example.com
+        ${mockGetExe null} auth login --force --update-adc $GCLOUD_LOGIN_FLAGS --account=$GCP_ACCOUNT_USER@example.com
   '';
 
   # Test infra auth recipe without iamOrg (SSH detection still needs a shebang)
@@ -350,7 +350,7 @@ in {
         #!/usr/bin/env bash
         GCLOUD_LOGIN_FLAGS=""
         if [ -n "''${SSH_CONNECTION:-}" ] || [ -n "''${SSH_TTY:-}" ]; then GCLOUD_LOGIN_FLAGS="--no-launch-browser"; fi
-        ${mockGetExe null} auth login --update-adc $GCLOUD_LOGIN_FLAGS
+        ${mockGetExe null} auth login --force --update-adc $GCLOUD_LOGIN_FLAGS
   '';
 
   # Test auth-status recipe pattern with CLOUDSDK_CONFIG variable
@@ -362,9 +362,14 @@ in {
         echo "Account:  $(${mockGetExe null} config get-value account 2>/dev/null || echo 'not set')"
         echo "Project:  $(${mockGetExe null} config get-value project 2>/dev/null || echo 'not set')"
         if ${mockGetExe null} auth print-access-token --quiet >/dev/null 2>&1; then
-            echo "Token:    valid"
+            echo "gcloud:   valid"
         else
-            echo "Token:    EXPIRED — run 'just auth'"
+            echo "gcloud:   EXPIRED or missing — run 'just auth'"
+        fi
+        if ${mockGetExe null} auth application-default print-access-token --quiet >/dev/null 2>&1; then
+            echo "ADC:      valid"
+        else
+            echo "ADC:      EXPIRED or missing — run 'just auth'"
         fi
   '';
 
