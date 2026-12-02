@@ -37,6 +37,16 @@
     system;
 
   ps = evalWith "all";
+  rustLib = import ../lib/rust-workspace.nix {inherit lib;};
+  tc = ps.jackpkgs.rust.toolchain;
+
+  # What the devshell would write for the git-dep fixture's lock, with the vendor
+  # dir left as a placeholder (it only exists inside the check's sandbox).
+  gitDepConfig = pkgs.writeText "git-dep-cargo-config.toml" (rustLib.cargoSourceConfig {
+    lockFile = fixtures + "/git-dep/Cargo.lock";
+    vendorDir = "@VENDOR@";
+    mode = "git";
+  });
   hookScript = pkgs.writeText "rust-devshell-hook.sh" ps.jackpkgs.outputs.rustDevShell.shellHook;
 in {
   # buildRustPackage with doCheck = true: `cargo test` for each crate ran.
@@ -47,6 +57,33 @@ in {
 
   runs-the-binary = pkgs.runCommand "rust-fixture-runs-the-binary" {} ''
     test "$(${ps.packages.hello}/bin/hello)" = "hello, rust"
+    touch "$out"
+  '';
+
+  # Real cargo against a lock with a git source. The source is unreachable
+  # (example.invalid), so the build succeeds only if the generated tables match
+  # the lock and redirect it to the vendor directory; cargo ignores a table that
+  # does not match, silently, which no string comparison can show. The control
+  # arm (no config) must fail, so a pass here is not "cargo needed no network".
+  git-source-replacement = pkgs.runCommand "rust-fixture-git-source-replacement" {nativeBuildInputs = [tc.cargo tc.rustc pkgs.stdenv.cc pkgs.gnugrep pkgs.gnused];} ''
+    export HOME="$TMPDIR/home" CARGO_HOME="$TMPDIR/cargo-home"
+    mkdir -p "$HOME" "$CARGO_HOME"
+    cp -r ${fixtures + "/git-dep"} app
+    chmod -R u+w app
+    cd app
+    mv vendor "$TMPDIR/vendor"
+
+    if cargo build --offline 2> control.txt; then
+      echo "control arm built without a source replacement" >&2
+      exit 1
+    fi
+
+    mkdir .cargo
+    sed "s|@VENDOR@|$TMPDIR/vendor|" ${gitDepConfig} > .cargo/config.toml
+    grep -q 'replace-with = "jackpkgs-vendored"' .cargo/config.toml
+    cargo build --offline
+    test "$(target/debug/git-dep-app)" = "42"
+
     touch "$out"
   '';
 
