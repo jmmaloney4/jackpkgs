@@ -142,3 +142,11 @@ PR: #<tbd>
 ## Addendum: SSH sessions
 
 Over SSH, `gcloud auth login` still attempts to launch a browser on the remote host and fails noisily before printing the URL. The `auth` recipe therefore sets `GCLOUD_LOGIN_FLAGS=--no-launch-browser` when `SSH_CONNECTION` or `SSH_TTY` is set, and appends it to `gcloud auth login --update-adc`. Local sessions are unchanged. Detection is in the recipe (not a module option) because the caller has no basis for choosing it ahead of time.
+
+## Addendum: forced login (#497)
+
+With `--account` named and `--force` absent, `gcloud auth login` skips the web flow when the stored credential loads, and loading refreshes only a token close to expiry (gcloud 594.0.0, `surface/auth/login.py`). A still-fresh access token therefore hides a login that needs reauthentication; `--update-adc` writes that stale credential to ADC, and the first step that refreshes ADC fails. The `auth` recipe now always passes `--force`, with or without `iamOrg`. The account stays pinned: after the web flow gcloud validates the returned account against `--account`. The cost is a browser or paste step on every run.
+
+Probing first and forcing only when ADC is unusable was rejected, because the recipe would have to encode gcloud's refresh and reauthentication behaviour, which is what went wrong here.
+
+The gcloud credential and ADC are separate, so `auth-status` now reports them separately, probing ADC with `gcloud auth application-default print-access-token` (output discarded). This replaces the single `Token:` line in design 027.

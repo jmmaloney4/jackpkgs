@@ -348,7 +348,9 @@ in {
                   # Unset GOOGLE_APPLICATION_CREDENTIALS for this call only: when it is set,
                   # gcloud prompts Y/n before overwriting the ADC file even though it would
                   # write to the same location. env -u avoids the interactive prompt.
-                  "env -u GOOGLE_APPLICATION_CREDENTIALS ${gcloudExe} auth login --update-adc $GCLOUD_LOGIN_FLAGS${lib.optionalString (cfg.gcp.iamOrg != null) " --account=$GCP_ACCOUNT_USER@${cfg.gcp.iamOrg}"}"
+                  # --force: without it gcloud reuses a stored login for --account while its
+                  # access token is fresh, even if that login needs reauth (#497).
+                  "env -u GOOGLE_APPLICATION_CREDENTIALS ${gcloudExe} auth login --force --update-adc $GCLOUD_LOGIN_FLAGS${lib.optionalString (cfg.gcp.iamOrg != null) " --account=$GCP_ACCOUNT_USER@${cfg.gcp.iamOrg}"}"
                 ]
                 # Step 2: Set ADC billing project
                 ++ optionalLines (cfg.gcp.quotaProject != null) [
@@ -380,9 +382,14 @@ in {
                   "echo \"Account:  $(${gcloudExe} config get-value account 2>/dev/null || echo 'not set')\""
                   "echo \"Project:  $(${gcloudExe} config get-value project 2>/dev/null || echo 'not set')\""
                   "if ${gcloudExe} auth print-access-token --quiet >/dev/null 2>&1; then"
-                  "    echo \"Token:    valid\""
+                  "    echo \"gcloud:   valid\""
                   "else"
-                  "    echo \"Token:    EXPIRED — run 'just auth'\""
+                  "    echo \"gcloud:   EXPIRED or missing — run 'just auth'\""
+                  "fi"
+                  "if ${gcloudExe} auth application-default print-access-token --quiet >/dev/null 2>&1; then"
+                  "    echo \"ADC:      valid\""
+                  "else"
+                  "    echo \"ADC:      EXPIRED or missing — run 'just auth'\""
                   "fi"
                 ]
                 false;
