@@ -137,6 +137,18 @@ in {
     expected = [];
   };
 
+  # Importing the module into a project with no Cargo.toml must cost nothing
+  # while it is disabled: the workspace is only parsed when enabled.
+  testDisabledModuleNeverReadsTheWorkspace = let
+    ps = getPerSystemAt elsewhere {
+      enable = lib.mkForce false;
+      workspaceRoot = elsewhere;
+    };
+  in {
+    expr = [(builtins.attrNames ps.packages) (builtins.attrNames ps.checks) ps.jackpkgs.shell.inputsFrom];
+    expected = [[] [] []];
+  };
+
   testDevShellIsInComposedShell = {
     # Compared by drvPath: `==` on derivation attrsets walks `pkgs` itself.
     expr = map (d: d.drvPath) ps.jackpkgs.shell.inputsFrom;
