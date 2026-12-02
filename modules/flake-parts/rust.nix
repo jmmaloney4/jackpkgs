@@ -265,9 +265,10 @@ in {
     }: let
       tc = config.jackpkgs.rust.toolchain;
       pkgs = config.jackpkgs.pkgs;
-      lockFile = assert lib.assertMsg (builtins.pathExists (cfg.workspaceRoot + "/Cargo.lock"))
-      "jackpkgs.rust: ${toString cfg.workspaceRoot}/Cargo.lock is missing; run `cargo generate-lockfile` and commit it (builds are offline and need the lock).";
-        cfg.workspaceRoot + "/Cargo.lock";
+      lockFile = cfg.workspaceRoot + "/Cargo.lock";
+      lockCheck =
+        lib.assertMsg (builtins.pathExists lockFile)
+        "jackpkgs.rust: ${toString lockFile} is missing; run `cargo generate-lockfile` and commit it (builds are offline and need the lock).";
 
       # nixpkgs 2074cc6 added `cargoUseSystemLibs` to cargoSetupHook. It exports
       # AWS_LC_SYS_USE_SYSTEM=1, OPENSSL_NO_VENDOR=1, ZSTD_SYS_USE_PKG_CONFIG=1
@@ -415,9 +416,10 @@ in {
         shellHook = lib.optionalString (cfg.devshell.vendoredSources != "off") vendoredSourcesHook;
       };
     in {
-      # Forcing the crate assertions with the attribute set means a bad `subdir`
-      # fails `nix flake show`, not only a build of that one crate.
-      packages = assert lib.all (x: x) (lib.attrValues crateChecks);
+      # Forcing the assertions with the attribute set means a bad `subdir` or a
+      # missing lock fails `nix flake show`, not only a build of one crate.
+      packages = assert lockCheck;
+      assert lib.all (x: x) (lib.attrValues crateChecks);
       assert lib.assertMsg (!(cfg.crates ? cargo-vendor-dir)) "jackpkgs.rust.crates: `cargo-vendor-dir` is reserved for the shared vendor tree.";
         lib.mapAttrs mkCrate cfg.crates // {cargo-vendor-dir = vendor;};
 

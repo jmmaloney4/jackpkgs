@@ -112,6 +112,16 @@ in {
     expected = true;
   };
 
+  # literal-members is a valid virtual workspace with no Cargo.lock.
+  testMissingCargoLockRefused = {
+    expr = refuses (builtins.attrNames
+      (getPerSystem {
+        workspaceRoot = lib.mkForce (fixtures + "/literal-members");
+        crates.a.subdir = "a";
+      }).packages);
+    expected = true;
+  };
+
   testReservedCrateNameRefused = {
     expr = refuses (builtins.attrNames (getPerSystem {crates."cargo-vendor-dir".subdir = "crates/hello";}).packages);
     expected = true;
