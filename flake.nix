@@ -363,12 +363,16 @@
               ln -s /nix/store/00000000000000000000000000000000-node_modules/node_modules/.pnpm node_modules/.pnpm
 
               for run in 1 2; do
-                (
-                  ${nodejsLibFull.nodejs.mkNodeInstallScript {
+                # Run as its own script with no arguments, as consumers do:
+                # inlined, its "$@" would be the builder's own arguments.
+                bash ${pkgs.writeShellScript "node-install-under-test" (nodejsLibFull.nodejs.mkNodeInstallScript {
                 pnpmDeps = "$pnpmDeps";
                 lockfileHash = builtins.hashFile "sha256" (fixtureSimplePnpm + "/pnpm-lock.yaml");
-              }}
-                ) 2> "install-$run.log"
+              })} 2> "install-$run.log" || {
+                  echo "FAIL: install run $run exited $?; its stderr:" >&2
+                  cat "install-$run.log" >&2
+                  exit 1
+                }
               done
 
               grep -q 'removing node_modules links into the Nix store' install-1.log
