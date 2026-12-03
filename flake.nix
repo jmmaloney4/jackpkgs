@@ -345,6 +345,47 @@
         # aggregated into the single `fixture-tests` check below rather than exposed
         # individually.
         pnpmFixtureChecks = {
+          # jackpkgs#467: jackpkgs-node-install makes a real, writable install
+          # offline from the pinned deps, clearing a store-link farm first. The
+          # sandbox has no network, so a pass proves the offline path.
+          pnpm-node-install-offline = mkPnpmFixtureCheck {
+            name = "simple-pnpm";
+            src = fixtureSimplePnpm;
+            depsHash = "sha256-cnrJCL+ZkGR2kcjSzFdOwmUExhX2F/JDtLzG/NwAiH4=";
+            extraAttrs = {
+              pname = "integration-node-install-offline";
+              dontPnpmConfigure = true;
+              nativeBuildInputs = [pkgs.nodejs_24 safePnpm pkgs.zstd pkgs.sqlite];
+            };
+            checkCommand = ''
+              export HOME="$TMPDIR" XDG_CACHE_HOME="$TMPDIR/cache"
+              mkdir -p node_modules
+              ln -s /nix/store/00000000000000000000000000000000-node_modules/node_modules/.pnpm node_modules/.pnpm
+
+              for run in 1 2; do
+                (
+                  ${nodejsLibFull.nodejs.mkNodeInstallScript {
+                pnpmDeps = "$pnpmDeps";
+                lockfileHash = builtins.hashFile "sha256" (fixtureSimplePnpm + "/pnpm-lock.yaml");
+              }}
+                ) 2> "install-$run.log"
+              done
+
+              grep -q 'removing node_modules links into the Nix store' install-1.log
+              grep -q 'unpacking the pinned pnpm store' install-1.log
+              # The second run reuses the unpacked store.
+              if grep -q 'unpacking the pinned pnpm store' install-2.log; then
+                echo "FAIL: second run re-unpacked the store" >&2
+                exit 1
+              fi
+              test -f "$XDG_CACHE_HOME/jackpkgs/pnpm-store/$(basename "$pnpmDeps")/.jackpkgs-complete"
+              test ! -L node_modules/.pnpm
+              test -f node_modules/.modules.yaml
+              test ! -L node_modules/.modules.yaml
+              node index.js | grep -qx "pass"
+            '';
+          };
+
           pnpm-simple-builds = mkPnpmFixtureCheck {
             name = "simple-pnpm";
             src = fixtureSimplePnpm;
