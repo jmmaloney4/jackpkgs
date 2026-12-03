@@ -1,0 +1,5 @@
+{
+	"name": "pnpm-pin-fixture",
+	"private": true,
+	"packageManager": "pnpm@12.24.0+sha512.0000000000000000000000000000000000000000000000000000000000000000"
+}

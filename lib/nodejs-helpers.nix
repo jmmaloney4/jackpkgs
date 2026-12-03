@@ -254,6 +254,23 @@ in {
       ${pathVar}="${storePath}/node_modules/.bin"
     '';
 
+    # The pnpm version a package.json pins through `packageManager`
+    # ("pnpm@X.Y.Z", optionally "+sha512.…"), or null when the file or field
+    # is absent or names another package manager.  Pure, for eval-time use.
+    pnpmPinFromPackageJson = packageJson: let
+      pm =
+        if builtins.pathExists packageJson
+        then (builtins.fromJSON (builtins.readFile packageJson)).packageManager or null
+        else null;
+      m =
+        if builtins.isString pm
+        then builtins.match "pnpm@([^+]+)(\\+.*)?" pm
+        else null;
+    in
+      if m == null
+      then null
+      else builtins.head m;
+
     # Shell that re-asserts the bin dirs of `packages` at the front of PATH.
     #
     # Interface: run it AFTER node_modules/.bin has been prepended. Every

@@ -189,6 +189,8 @@ in {
           ${captureNodeModulesCli}/bin/capture-node-modules "$out"
         '';
       };
+
+      pnpmPin = jackpkgsLib.nodejs.pnpmPinFromPackageJson (cfg.projectRoot + "/package.json");
     in {
       jackpkgs.outputs.nodeModules = nodeModules;
       jackpkgs.outputs.pnpmDeps = pnpmDeps;
@@ -196,6 +198,24 @@ in {
       # Buildable directly so `just update-pnpm-hash` can provoke the FOD hash
       # mismatch without building the entire devshell closure alongside it.
       packages.pnpm-deps = pnpmDeps;
+
+      # package.json's `packageManager` must name the devshell's own pnpm
+      # (seven#761).  On a mismatch pnpm switches itself to a downloaded
+      # binary, which cannot run on NixOS (stub-ld), and the deps FOD is
+      # fetched by a different pnpm than the one that wrote the lockfile.
+      # Pin the version the devshell provides (or change `pnpmPackage`); a
+      # Renovate bump of one without the other fails here.
+      checks = lib.optionalAttrs (pnpmPin != null) {
+        pnpm-version-pin =
+          if pnpmPin == sysCfg.pnpmPackage.version
+          then pkgs.runCommand "pnpm-version-pin" {} "touch $out"
+          else
+            pkgs.runCommand "pnpm-version-pin" {} ''
+              echo "package.json pins pnpm@${pnpmPin}, but the devshell's pnpm (jackpkgs.nodejs.pnpmPackage) is ${sysCfg.pnpmPackage.version}." >&2
+              echo "Set \"packageManager\": \"pnpm@${sysCfg.pnpmPackage.version}\" or change jackpkgs.nodejs.pnpmPackage (seven#761)." >&2
+              exit 1
+            '';
+      };
 
       jackpkgs.outputs.nodejsDevShell = pkgs.mkShell {
         packages = [
@@ -214,6 +234,14 @@ in {
             export PATH="$PWD/node_modules/.bin:$PATH"
           fi
           ${jackpkgsLib.nodejs.prependNixOwnedBins sysCfg.nixOwnedBins}
+
+          # Never let pnpm replace itself with a downloaded binary inside a
+          # Nix shell: on NixOS that binary cannot run (seven#761).  The
+          # pnpm-version-pin check keeps the pin and this pnpm equal.
+          export pnpm_config_pm_on_fail=ignore
+          ${lib.optionalString (pnpmPin != null && pnpmPin != sysCfg.pnpmPackage.version) ''
+            echo "jackpkgs: package.json pins pnpm@${pnpmPin}, but this devshell provides pnpm ${sysCfg.pnpmPackage.version}; the pnpm-version-pin check fails until they match." >&2
+          ''}
 
           # A checks/pre-commit run of mkWorkspaceRuntime against this
           # checkout replaces node_modules entries with read-only links into
