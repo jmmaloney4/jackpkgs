@@ -376,9 +376,11 @@ in {
     # the main checkout's hook config).  This is the single place that decides
     # which dependency tree a hook resolves against, and every state is named:
     #
-    #   1. The checkout has its own pnpm install: node_modules/.modules.yaml is
-    #      a regular file.  (mkWorkspaceRuntime links every root entry, so in a
-    #      tree it built that file is a symlink into the store.)  Use the
+    #   1. The checkout has its own pnpm install: node_modules is a real
+    #      directory and node_modules/.modules.yaml is a regular file.
+    #      (mkWorkspaceRuntime links every root entry, so in a tree it built
+    #      that file is a symlink into the store; a node_modules that is itself
+    #      a symlink is someone else's tree, not this checkout's.)  Use the
     #      install as-is and touch nothing: overwriting it with store links is
     #      what made the next `pnpm install` fail with Permission denied.
     #   2. No own install, and pnpm-lock.yaml hashes to `lockfileHash`, the
@@ -399,7 +401,7 @@ in {
       sha256sum ? "sha256sum",
       hookName ? "hook",
     }: ''
-      if [ -f node_modules/.modules.yaml ] && [ ! -L node_modules/.modules.yaml ]; then
+      if [ -d node_modules ] && [ ! -L node_modules ] && [ -f node_modules/.modules.yaml ] && [ ! -L node_modules/.modules.yaml ]; then
         if [ -d node_modules/.bin ]; then
           export PATH="$PWD/node_modules/.bin:$PATH"
         fi

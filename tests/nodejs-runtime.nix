@@ -247,6 +247,29 @@ in {
     '';
   };
 
+  # A node_modules that is itself a symlink (to a store tree or another
+  # checkout) is not this checkout's install, even though .modules.yaml
+  # resolves to a regular file through it: the lockfile check still applies.
+  testHookIgnoresSymlinkedNodeModules = mkRuntimeTest {
+    name = "hook-symlinked-node-modules";
+    script = "";
+    setup = ''
+      printf 'lock-v2\n' > pnpm-lock.yaml
+      mkdir -p elsewhere
+      : > elsewhere/.modules.yaml
+      ln -s elsewhere node_modules
+      if (${hookRuntime}) 2> stderr; then
+        echo "FAIL: hook runtime treated a symlinked node_modules as an own install" >&2
+        exit 1
+      fi
+      grep -q 'pnpm-lock.yaml changed' stderr
+    '';
+    assertions = ''
+      test -L node_modules
+      test -f elsewhere/.modules.yaml
+    '';
+  };
+
   # State 1: a real `pnpm install` is used as-is, even when the lockfile no
   # longer matches the pinned tree, and nothing in it is replaced by a store
   # link (the replacement is what broke the developer's next `pnpm install`).
