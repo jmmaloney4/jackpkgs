@@ -251,6 +251,12 @@
           inherit lib pkgs;
         };
 
+        # Behavioural tests for the stale generated git hook cleanup that runs
+        # before git-hooks.nix installs (jackpkgs#501).
+        staleGitHookTests = import ./tests/stale-git-hooks.nix {
+          inherit lib pkgs;
+        };
+
         # End-to-end checks for jackpkgs.lean against a real Lean checkout
         # (tests/fixtures/lean/project). Deliberately NOT folded into
         # `fixtureTests` below: it is the only check in this flake that builds
@@ -506,6 +512,7 @@
           lib.mapAttrs' (name: test: lib.nameValuePair "justfile-${name}" test) justfileValidationTests
           // lib.mapAttrs' (name: test: lib.nameValuePair "module-${name}" test) moduleJustfileTests
           // lib.mapAttrs' (name: test: lib.nameValuePair "nodejs-runtime-${name}" test) nodejsRuntimeTests
+          // lib.mapAttrs' (name: test: lib.nameValuePair "stale-git-hooks-${name}" test) staleGitHookTests
           // pnpmFixtureChecks;
 
         # A single aggregate check that depends on every fixture test, collapsing what

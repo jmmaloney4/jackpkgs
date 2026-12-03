@@ -104,6 +104,25 @@ in {
           (lib.mapAttrsToList (_name: feature: feature.outputs.justfile) justFlakeCfg.features);
       };
 
+      # git-hooks.nix's devShell, rebuilt so stale generated hooks are cleared
+      # immediately before its installer runs (jackpkgs#501).  The upstream
+      # shellHook is kept verbatim; only the ordering is ours, written out
+      # here rather than left to mkShell's inputsFrom concatenation order.
+      preCommitCfg = config.pre-commit.settings;
+      preCommitDevShell = pkgs.mkShell {
+        nativeBuildInputs = preCommitCfg.enabledPackages;
+        shellHook = ''
+          ${import ../../lib/stale-git-hooks.nix {
+            git = lib.getExe preCommitCfg.gitPackage;
+            grep = lib.getExe pkgs.gnugrep;
+            sed = lib.getExe pkgs.gnused;
+            usingPrek = (preCommitCfg.package.pname or "") == "prek";
+            inherit (preCommitCfg) configPath;
+          }}
+          ${preCommitCfg.shellHook}
+        '';
+      };
+
       # Build shellHook segments as a list and join with newlines for safe concatenation.
       # Durable environment variables are carried by setup hooks from pulumiDevShell,
       # which is already included via sysCfg.inputsFrom (set by the pulumi module).
@@ -136,7 +155,7 @@ in {
             # stdout for non-interactive `nix develop -c` invocations. We replicate
             # its essential behavior (symlink + just binary) with TTY-gated output.
             config.flake-root.devShell
-            config.pre-commit.devShell
+            preCommitDevShell
             config.treefmt.build.devShell
           ]
           ++ sysCfg.inputsFrom;
