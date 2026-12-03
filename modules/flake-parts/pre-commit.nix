@@ -421,6 +421,22 @@ in {
           then jackpkgsProjectRoot
           else config.jackpkgs.projectRoot or inputs.self.outPath;
 
+        # The lockfile the pinned node_modules was built from, as seen at eval
+        # time.  The hook runtime compares the live checkout's lockfile against
+        # it and refuses to run on a mismatch (jackpkgs#502).
+        pnpmLockfile = "${projectRoot}/pnpm-lock.yaml";
+        pnpmLockfileHash =
+          if builtins.pathExists pnpmLockfile
+          then builtins.hashFile "sha256" pnpmLockfile
+          else null;
+        mkHookRuntime = hookName: args:
+          jackpkgsLib.nodejs.mkHookRuntime (args
+            // {
+              inherit hookName;
+              lockfileHash = pnpmLockfileHash;
+              sha256sum = "${pkgs.coreutils}/bin/sha256sum";
+            });
+
         # YAML parser for pnpm-workspace.yaml.
         # Uses the shared mkFromYAML from jackpkgsLib with the JSON-sidecar
         # optimisation enabled, matching checks.nix behaviour.  Previously
@@ -467,7 +483,7 @@ in {
           name = "biome-lint-hook";
           runtimeInputs = lib.optionals (biomeNodeModules != null) [biomeNodeModules];
           text = ''
-            ${lib.optionalString (biomeNodeModules != null) (jackpkgsLib.nodejs.mkWorkspaceRuntime {
+            ${lib.optionalString (biomeNodeModules != null) (mkHookRuntime "biome-lint" {
               nodeModules = biomeNodeModules;
               workspaceRoot = projectRoot;
               packages = biomePackages;
@@ -501,7 +517,7 @@ in {
               name = "tsc-hook";
               runtimeInputs = [tscNodeModules];
               text = ''
-                ${jackpkgsLib.nodejs.mkWorkspaceRuntime {
+                ${mkHookRuntime "tsc" {
                   nodeModules = tscNodeModules;
                   workspaceRoot = projectRoot;
                   packages = tscPackages;
@@ -532,7 +548,7 @@ in {
           name = "vitest-hook";
           runtimeInputs = lib.optionals (vitestNodeModules != null) [vitestNodeModules];
           text = ''
-            ${lib.optionalString (vitestNodeModules != null) (jackpkgsLib.nodejs.mkWorkspaceRuntime {
+            ${lib.optionalString (vitestNodeModules != null) (mkHookRuntime "vitest" {
               nodeModules = vitestNodeModules;
               workspaceRoot = projectRoot;
               packages = vitestPackages;
