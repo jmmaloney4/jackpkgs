@@ -17,13 +17,14 @@
   # Access checks config if the checks module is loaded
   checksOptionsDefined = lib.hasAttrByPath ["jackpkgs" "checks"] options;
 
-  # flakeModules.just is importable on its own (jackpkgs#499), but the infra
-  # recipes read options that only pulumi.nix and kubeconfig.nix declare. Those
-  # modules cannot be imported from here (all.nix already imports them, and a
-  # second import of the same applied function declares every option twice),
-  # so an absent module reads as that module disabled. This is the only place
-  # just.nix reads either option tree; nothing below names cfg.pulumi or
-  # cfg.kubeconfig directly.
+  # flakeModules.just is importable on its own (jackpkgs#499), but some recipes
+  # read options that only optional modules declare: pulumi.nix, kubeconfig.nix,
+  # nodejs.nix and quarto.nix. Those modules cannot be imported from here
+  # (all.nix already imports them, and a second import of the same applied
+  # function declares every option twice), so an absent module reads as that
+  # module disabled. This is the only place just.nix reads those option trees;
+  # nothing below names cfg.pulumi, cfg.kubeconfig, cfg.nodejs or cfg.quarto
+  # directly.
   pulumiCfg =
     if lib.hasAttrByPath ["jackpkgs" "pulumi"] options
     then cfg.pulumi
@@ -35,6 +36,15 @@
     };
   kubeconfigEnabled =
     lib.hasAttrByPath ["jackpkgs" "kubeconfig"] options && cfg.kubeconfig.enable;
+  nodejsEnabled =
+    lib.hasAttrByPath ["jackpkgs" "nodejs"] options && cfg.nodejs.enable;
+  quartoCfg =
+    if lib.hasAttrByPath ["jackpkgs" "quarto"] options
+    then cfg.quarto
+    else {
+      enable = false;
+      sites = [];
+    };
 in {
   imports = [
     jackpkgsInputs.just-flake.flakeModule
@@ -824,7 +834,7 @@ in {
             ];
           };
           nodejs = {
-            enable = cfg.nodejs.enable;
+            enable = nodejsEnabled;
             justfile = lib.concatStringsSep "\n" [
               (mkRecipe "fix-tarball-integrity" "Restore sha512 integrity on GitHub tarball resolutions that pnpm strips from pnpm-lock.yaml" [
                   "#!${pkgs.runtimeShell}"
@@ -923,12 +933,12 @@ in {
             ];
           };
           quarto = {
-            enable = cfg.quarto.enable && cfg.quarto.sites != [];
+            enable = quartoCfg.enable && quartoCfg.sites != [];
             justfile = lib.concatStringsSep "\n" (
               # render-all recipe
               ["# Build all quarto sites"]
               ++ ["render-all:"]
-              ++ (map (site: "    ${lib.getExe sysCfgQuarto.quartoPackage} render ${site}") cfg.quarto.sites)
+              ++ (map (site: "    ${lib.getExe sysCfgQuarto.quartoPackage} render ${site}") quartoCfg.sites)
               ++ [""]
               # Per-site recipes
               ++ lib.concatMap (site: [
@@ -941,7 +951,7 @@ in {
                   ]
                   false)
               ])
-              cfg.quarto.sites
+              quartoCfg.sites
             );
           };
         };
