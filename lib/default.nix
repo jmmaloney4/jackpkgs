@@ -286,20 +286,39 @@ with pkgs.lib; rec {
     deps="${pnpmDeps}"
     cache="''${XDG_CACHE_HOME:-$HOME/.cache}/jackpkgs/pnpm-store"
     store="$cache/$(basename "$deps")"
+    # The cache is shared by every checkout on the machine, and another
+    # jackpkgs-node-install may be reading any store in it. So a store is
+    # only ever published whole (unpacked privately, then one rename), and
+    # nothing in use is deleted: eviction takes only stores unused for 14
+    # days.
     if [ ! -f "$store/.jackpkgs-complete" ]; then
       echo "jackpkgs-node-install: unpacking the pinned pnpm store into $store" >&2
-      # Only the current deps are useful; older stores are dead weight.
-      rm -rf "$cache"
-      mkdir -p "$store"
-      tar --zstd -xf "$deps/pnpm-store.tar.zst" -C "$store"
-      chmod -R u+w "$store"
+      mkdir -p "$cache"
+      unpack="$(mktemp -d "$cache/.unpack.XXXXXX")"
+      tar --zstd -xf "$deps/pnpm-store.tar.zst" -C "$unpack"
+      chmod -R u+w "$unpack"
       # fetchPnpmDeps ships pnpm 11's index as a SQL dump (reproducibility).
-      if [ -f "$store/v11/index.db.sql" ]; then
-        sqlite3 "$store/v11/index.db" < "$store/v11/index.db.sql"
-        rm "$store/v11/index.db.sql"
+      if [ -f "$unpack/v11/index.db.sql" ]; then
+        sqlite3 "$unpack/v11/index.db" < "$unpack/v11/index.db.sql"
+        rm "$unpack/v11/index.db.sql"
       fi
-      touch "$store/.jackpkgs-complete"
+      touch "$unpack/.jackpkgs-complete"
+      # A store without its marker was never published (a run killed by an
+      # older version of this script); nobody can be using it.
+      if [ -e "$store" ] && [ ! -f "$store/.jackpkgs-complete" ]; then
+        rm -rf "$store"
+      fi
+      # If a concurrent run published first, its copy wins and ours goes.
+      if ! mv -T "$unpack" "$store" 2>/dev/null; then
+        rm -rf "$unpack"
+      fi
     fi
+    # Mark this store as used; evict stores (and abandoned unpacks) idle for
+    # 14 days.
+    touch "$store/.jackpkgs-complete"
+    find "$cache" -mindepth 2 -maxdepth 2 -name .jackpkgs-complete -mtime +14 -printf '%h\0' \
+      | xargs -0r rm -rf --
+    find "$cache" -mindepth 1 -maxdepth 1 -name '.unpack.*' -mtime +14 -exec rm -rf -- {} +
     exec pnpm install --offline --frozen-lockfile --store-dir "$store" "$@"
   '';
 

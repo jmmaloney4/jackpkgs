@@ -366,6 +366,11 @@
               mkdir -p pkgs/stale pkgs/mine elsewhere
               ln -s /nix/store/00000000000000000000000000000000-node_modules/pkgs/stale/node_modules pkgs/stale/node_modules
               ln -s ../../elsewhere pkgs/mine/node_modules
+              # Cache neighbours: an idle store is evicted, a recently used one
+              # (possibly in use by another checkout) is kept.
+              mkdir -p "$XDG_CACHE_HOME/jackpkgs/pnpm-store/old-deps" "$XDG_CACHE_HOME/jackpkgs/pnpm-store/recent-deps"
+              touch -d '30 days ago' "$XDG_CACHE_HOME/jackpkgs/pnpm-store/old-deps/.jackpkgs-complete"
+              touch "$XDG_CACHE_HOME/jackpkgs/pnpm-store/recent-deps/.jackpkgs-complete"
 
               for run in 1 2; do
                 # Run as its own script with no arguments, as consumers do:
@@ -391,6 +396,12 @@
               test ! -L node_modules/.pnpm
               test ! -e pkgs/stale/node_modules && test ! -L pkgs/stale/node_modules
               test -L pkgs/mine/node_modules
+              test ! -e "$XDG_CACHE_HOME/jackpkgs/pnpm-store/old-deps"
+              test -f "$XDG_CACHE_HOME/jackpkgs/pnpm-store/recent-deps/.jackpkgs-complete"
+              if [ -n "$(find "$XDG_CACHE_HOME/jackpkgs/pnpm-store" -maxdepth 1 -name '.unpack.*')" ]; then
+                echo "FAIL: an unpack directory was left behind" >&2
+                exit 1
+              fi
               test -f node_modules/.modules.yaml
               test ! -L node_modules/.modules.yaml
               node index.js | grep -qx "pass"
