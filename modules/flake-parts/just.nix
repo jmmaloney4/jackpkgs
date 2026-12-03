@@ -16,6 +16,25 @@
 
   # Access checks config if the checks module is loaded
   checksOptionsDefined = lib.hasAttrByPath ["jackpkgs" "checks"] options;
+
+  # flakeModules.just is importable on its own (jackpkgs#499), but the infra
+  # recipes read options that only pulumi.nix and kubeconfig.nix declare. Those
+  # modules cannot be imported from here (all.nix already imports them, and a
+  # second import of the same applied function declares every option twice),
+  # so an absent module reads as that module disabled. This is the only place
+  # just.nix reads either option tree; nothing below names cfg.pulumi or
+  # cfg.kubeconfig directly.
+  pulumiCfg =
+    if lib.hasAttrByPath ["jackpkgs" "pulumi"] options
+    then cfg.pulumi
+    else {
+      enable = false;
+      backendUrl = null;
+      secretsProvider = null;
+      stacks = [];
+    };
+  kubeconfigEnabled =
+    lib.hasAttrByPath ["jackpkgs" "kubeconfig"] options && cfg.kubeconfig.enable;
 in {
   imports = [
     jackpkgsInputs.just-flake.flakeModule
@@ -299,7 +318,7 @@ in {
             ];
           };
           infra = {
-            enable = cfg.pulumi.enable; # && cfg.pulumi.backendUrl != null && cfg.pulumi.secretsProvider != null;
+            enable = pulumiCfg.enable; # && pulumiCfg.backendUrl != null && pulumiCfg.secretsProvider != null;
             justfile = let
               gcloudExe = lib.getExe sysCfg.googleCloudSdkPackage;
 
@@ -324,8 +343,8 @@ in {
                 ++ optionalLines (cfg.gcp.quotaProject != null) [
                   "echo \"  Billing:       ${cfg.gcp.quotaProject}\""
                 ]
-                ++ optionalLines (cfg.pulumi.enable && cfg.pulumi.backendUrl != null) [
-                  "echo \"  Pulumi:        ${cfg.pulumi.backendUrl}\""
+                ++ optionalLines (pulumiCfg.enable && pulumiCfg.backendUrl != null) [
+                  "echo \"  Pulumi:        ${pulumiCfg.backendUrl}\""
                 ]
                 ++ [
                   "echo \"  ADC:           ${adcPath}\""
@@ -359,10 +378,10 @@ in {
                   "${gcloudExe} auth application-default set-quota-project ${cfg.gcp.quotaProject}"
                 ]
                 # Step 3: Pulumi backend login
-                ++ optionalLines (cfg.pulumi.enable && cfg.pulumi.backendUrl != null) [
+                ++ optionalLines (pulumiCfg.enable && pulumiCfg.backendUrl != null) [
                   "echo ''"
                   "echo -e \"\\033[1m→ Logging into Pulumi backend\\033[0m\""
-                  "${lib.getExe' sysCfg.pulumiPackage "pulumi"} login \"${cfg.pulumi.backendUrl}\""
+                  "${lib.getExe' sysCfg.pulumiPackage "pulumi"} login \"${pulumiCfg.backendUrl}\""
                 ];
 
               # Build the complete auth recipe using mkRecipe helper
@@ -397,14 +416,14 @@ in {
               lib.concatStringsSep "\n" (
                 [authRecipe]
                 ++ lib.optional (cfg.gcp.profile != null) authStatusRecipe
-                ++ lib.optional (cfg.pulumi.enable && cfg.pulumi.stacks != []) config.jackpkgs.outputs.pulumiJustfile
-                ++ lib.optional cfg.kubeconfig.enable config.jackpkgs.outputs.kubeconfigJustfile
+                ++ lib.optional (pulumiCfg.enable && pulumiCfg.stacks != []) config.jackpkgs.outputs.pulumiJustfile
+                ++ lib.optional kubeconfigEnabled config.jackpkgs.outputs.kubeconfigJustfile
                 ++ [
                   # new-stack recipe
                   "# Create a new Pulumi stack (usage: just new-stack <project-path> <stack-name>)"
                   "new-stack project_path stack_name:"
-                  "    ${lib.getExe' sysCfg.pulumiPackage "pulumi"} -C {{project_path}} login \"${cfg.pulumi.backendUrl}\""
-                  "    ${lib.getExe' sysCfg.pulumiPackage "pulumi"} -C {{project_path}} stack init {{stack_name}} --secrets-provider ${lib.escapeShellArg cfg.pulumi.secretsProvider}"
+                  "    ${lib.getExe' sysCfg.pulumiPackage "pulumi"} -C {{project_path}} login \"${pulumiCfg.backendUrl}\""
+                  "    ${lib.getExe' sysCfg.pulumiPackage "pulumi"} -C {{project_path}} stack init {{stack_name}} --secrets-provider ${lib.escapeShellArg pulumiCfg.secretsProvider}"
                   "    ${lib.getExe' sysCfg.pulumiPackage "pulumi"} -C {{project_path}} stack select {{stack_name}}"
                 ]
               );

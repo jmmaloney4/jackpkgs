@@ -363,4 +363,76 @@ in {
       adc = true;
     };
   };
+
+  # jackpkgs#499: flakeModules.just is importable a la carte, without the
+  # modules that declare jackpkgs.pulumi and jackpkgs.kubeconfig. Evaluated
+  # without optionsModule, so those option trees really are absent.
+  testJustSelfContainedWithoutPulumiOrKubeconfig = let
+    perSystemCfg =
+      (flakeParts.evalFlakeModule {inherit inputs;} {
+        systems = [system];
+        imports = [libModule pkgsModule justModule];
+      }).config.perSystem
+      system;
+  in {
+    expr = {
+      infraEnabled = perSystemCfg.just-flake.features.infra.enable;
+      # Forces the infra justfile too, which reads every pulumi field.
+      infraEvaluates = builtins.isString perSystemCfg.just-flake.features.infra.justfile.text;
+    };
+    expected = {
+      infraEnabled = false;
+      infraEvaluates = true;
+    };
+  };
+
+  # The second shape from #499: pulumi declared and enabled, kubeconfig absent.
+  testJustPulumiWithoutKubeconfig = let
+    pulumiOnlyOptions = {lib, ...}: {
+      options.jackpkgs = {
+        pulumi = {
+          enable = lib.mkOption {
+            type = lib.types.bool;
+            default = false;
+          };
+          backendUrl = lib.mkOption {
+            type = lib.types.nullOr lib.types.str;
+            default = null;
+          };
+          secretsProvider = lib.mkOption {
+            type = lib.types.str;
+            default = "";
+          };
+          stacks = lib.mkOption {
+            type = lib.types.listOf lib.types.unspecified;
+            default = [];
+          };
+        };
+        outputs.pulumiJustfile = lib.mkOption {
+          type = lib.types.lines;
+          default = "";
+        };
+      };
+    };
+    text =
+      ((flakeParts.evalFlakeModule {inherit inputs;} {
+          systems = [system];
+          imports = [
+            pulumiOnlyOptions
+            libModule
+            pkgsModule
+            justModule
+            {
+              jackpkgs.pulumi = {
+                enable = true;
+                backendUrl = "gs://example-state";
+              };
+            }
+          ];
+        }).config.perSystem
+        system).just-flake.features.infra.justfile.text;
+  in {
+    expr = lib.hasInfix "login \"gs://example-state\"" text;
+    expected = true;
+  };
 }
