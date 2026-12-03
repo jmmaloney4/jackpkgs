@@ -1,0 +1,5 @@
+{
+	"name": "pnpm-pin-injection-fixture",
+	"private": true,
+	"packageManager": "pnpm@12.24.0$(touch /tmp/pwned)"
+}

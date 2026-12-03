@@ -211,8 +211,8 @@ in {
           then pkgs.runCommand "pnpm-version-pin" {} "touch $out"
           else
             pkgs.runCommand "pnpm-version-pin" {} ''
-              echo "package.json pins pnpm@${pnpmPin}, but the devshell's pnpm (jackpkgs.nodejs.pnpmPackage) is ${sysCfg.pnpmPackage.version}." >&2
-              echo "Set \"packageManager\": \"pnpm@${sysCfg.pnpmPackage.version}\" or change jackpkgs.nodejs.pnpmPackage (seven#761)." >&2
+              echo ${lib.escapeShellArg "package.json pins pnpm@${pnpmPin}, but the devshell's pnpm (jackpkgs.nodejs.pnpmPackage) is ${sysCfg.pnpmPackage.version}."} >&2
+              echo ${lib.escapeShellArg "Set \"packageManager\": \"pnpm@${sysCfg.pnpmPackage.version}\" or change jackpkgs.nodejs.pnpmPackage (seven#761)."} >&2
               exit 1
             '';
       };
@@ -240,7 +240,7 @@ in {
           # pnpm-version-pin check keeps the pin and this pnpm equal.
           export pnpm_config_pm_on_fail=ignore
           ${lib.optionalString (pnpmPin != null && pnpmPin != sysCfg.pnpmPackage.version) ''
-            echo "jackpkgs: package.json pins pnpm@${pnpmPin}, but this devshell provides pnpm ${sysCfg.pnpmPackage.version}; the pnpm-version-pin check fails until they match." >&2
+            echo ${lib.escapeShellArg "jackpkgs: package.json pins pnpm@${pnpmPin}, but this devshell provides pnpm ${sysCfg.pnpmPackage.version}; the pnpm-version-pin check fails until they match."} >&2
           ''}
 
           # A checks/pre-commit run of mkWorkspaceRuntime against this

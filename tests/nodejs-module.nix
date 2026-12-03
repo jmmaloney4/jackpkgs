@@ -57,12 +57,25 @@ in {
       pinned = helpers.nodejs.pnpmPinFromPackageJson ./fixtures/nodejs-pnpm-pin/package.json;
       missingFile = helpers.nodejs.pnpmPinFromPackageJson ./fixtures/nodejs-pnpm-pin/absent.json;
       noField = helpers.nodejs.pnpmPinFromPackageJson ./fixtures/checks/pnpm-workspace/package.json;
+      prerelease = helpers.nodejs.pnpmPinFromPackageJson ./fixtures/nodejs-pnpm-pin-prerelease/package.json;
     };
     expected = {
       pinned = "12.24.0";
       missingFile = null;
       noField = null;
+      prerelease = "11.0.0-rc.3";
     };
+  };
+
+  # The pin is interpolated into shell, and package.json is repository
+  # content: a pnpm@ value that is not plain semver throws at eval instead of
+  # reaching a shell (or silently skipping the check).
+  testPnpmPinRejectsShellMetacharacters = let
+    helpers = import ../lib/nodejs-helpers.nix {inherit lib;};
+  in {
+    expr = helpers.nodejs.pnpmPinFromPackageJson ./fixtures/nodejs-pnpm-pin-injection/package.json;
+    expectedError.type = "ThrownError";
+    expectedError.msg = "is not pnpm@<semver>";
   };
 
   # A pin that differs from the devshell's pnpm yields a failing
