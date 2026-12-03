@@ -43,12 +43,25 @@ in {
     $w labels >/dev/null
     grep -q -- "logcli-dex/loki.ergodic.cc " "$KUBELOGIN_LOG" || grep -q -- "logcli-dex/loki.ergodic.cc$" "$KUBELOGIN_LOG" || fail "second host cache"
 
+    # Each hosted name logs in through its own org's connector, and only that one.
+    while read -r host connector; do
+      reset; export LOKI_ADDR="https://$host"
+      $w labels >/dev/null
+      [ "$(grep -o -- 'connector_id=[^ ]*' "$KUBELOGIN_LOG")" = "connector_id=$connector" ] || fail "$host connector"
+      grep -q -- "--oidc-auth-request-extra-params=connector_id=$connector " "$KUBELOGIN_LOG" || fail "$host connector flag"
+    done <<'HOSTS'
+    loki.roomofrequirement.xyz room-of-requirement
+    loki.cavinsresearch.io cavinsresearch
+    loki.ergodic.cc ergodicsystems
+    HOSTS
+
     # With no terminal, a browser is never opened. Nix gives a builder a terminal
     # on stderr, so both streams are redirected to get a shell without one.
     reset; export LOKI_ADDR=https://loki.cavinsresearch.io
     $w labels >/dev/null </dev/null 2>/dev/null
     grep -q -- '--skip-open-browser' "$KUBELOGIN_LOG" || fail "no-terminal browser"
     grep -q -- '--authentication-timeout-sec=1' "$KUBELOGIN_LOG" || fail "no-terminal timeout"
+    grep -q -- 'connector_id=cavinsresearch ' "$KUBELOGIN_LOG" || fail "no-terminal connector"
 
     # --addr beats the environment, in both spellings.
     reset; export LOKI_ADDR=https://loki.cavinsresearch.io
