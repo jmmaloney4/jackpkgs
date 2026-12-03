@@ -361,6 +361,11 @@
               export HOME="$TMPDIR" XDG_CACHE_HOME="$TMPDIR/cache"
               mkdir -p node_modules
               ln -s /nix/store/00000000000000000000000000000000-node_modules/node_modules/.pnpm node_modules/.pnpm
+              # A stale store link in a sub-package is removed; a developer's
+              # own non-store node_modules link is kept.
+              mkdir -p pkgs/stale pkgs/mine elsewhere
+              ln -s /nix/store/00000000000000000000000000000000-node_modules/pkgs/stale/node_modules pkgs/stale/node_modules
+              ln -s ../../elsewhere pkgs/mine/node_modules
 
               for run in 1 2; do
                 # Run as its own script with no arguments, as consumers do:
@@ -384,6 +389,8 @@
               fi
               test -f "$XDG_CACHE_HOME/jackpkgs/pnpm-store/$(basename "$pnpmDeps")/.jackpkgs-complete"
               test ! -L node_modules/.pnpm
+              test ! -e pkgs/stale/node_modules && test ! -L pkgs/stale/node_modules
+              test -L pkgs/mine/node_modules
               test -f node_modules/.modules.yaml
               test ! -L node_modules/.modules.yaml
               node index.js | grep -qx "pass"

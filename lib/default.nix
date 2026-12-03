@@ -269,7 +269,10 @@ with pkgs.lib; rec {
 
     if [ -L node_modules/.modules.yaml ] || [ -L node_modules/.pnpm ]; then
       echo "jackpkgs-node-install: removing node_modules links into the Nix store left by checks or hooks" >&2
-      find . -name node_modules -type l -delete
+      # Only links into the Nix store (what mkWorkspaceRuntime creates); a
+      # developer's own node_modules symlink elsewhere is left alone, and
+      # real node_modules directories are pruned rather than descended into.
+      find . -name node_modules \( -type l -lname '/nix/store/*' -exec rm -f -- {} + -o -prune \)
       rm -rf node_modules
     fi
 
