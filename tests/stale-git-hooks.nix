@@ -33,6 +33,19 @@
     echo hand-written
   '';
 
+  # Explicit names, not `compgen -v`: stdenv's non-interactive bash is built
+  # without programmable completion, so compgen is missing and a
+  # `compgen ... || true` check would pass vacuously.
+  assertNoLeak = ''
+    for jackpkgs_leak_var in jackpkgs_git_common jackpkgs_git_top jackpkgs_hook \
+      jackpkgs_hook_exe jackpkgs_stale_hooks; do
+      if [ -n "''${!jackpkgs_leak_var+x}" ]; then
+        echo "FAIL: snippet leaked $jackpkgs_leak_var into the shell" >&2
+        exit 1
+      fi
+    done
+  '';
+
   liveExe = "${pkgs.coreutils}/bin/true";
   deadExe = "/nix/store/00000000000000000000000000000000-pre-commit-0.0.0/bin/pre-commit";
 
@@ -66,6 +79,9 @@
       {
         ${mkCleanup usingPrek}
       } 2> "$TMPDIR/stderr"
+
+      # Nothing the snippet assigns may leak into the (interactive) shell.
+      ${assertNoLeak}
 
       ${assertions}
 
@@ -154,6 +170,21 @@ in {
       test -L ../repo/.pre-commit-config.yaml
     '';
   };
+
+  # Outside any git repository the snippet is a silent no-op and, like every
+  # other path, leaks no variables (the case its old `unset` never reached).
+  testOutsideGitRepoIsSilentNoLeak = pkgs.runCommand "test-stale-git-hooks-outside-repo" {nativeBuildInputs = [pkgs.git];} ''
+    export HOME="$TMPDIR"
+    mkdir notrepo
+    cd notrepo
+    {
+      ${mkCleanup true}
+    } 2> "$TMPDIR/stderr"
+    test ! -s "$TMPDIR/stderr"
+    ${assertNoLeak}
+    echo "✅ stale-git-hooks: outside-repo"
+    touch "$out"
+  '';
 
   testShellcheckClean = pkgs.writeShellApplication {
     name = "test-stale-git-hooks-shellcheck";
