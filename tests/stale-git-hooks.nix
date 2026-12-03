@@ -61,7 +61,11 @@
         cd ../wt
       ''}
 
-      ${mkCleanup usingPrek} 2> "$TMPDIR/stderr"
+      # Grouped: the snippet ends in a newline, so a bare trailing `2>` would be
+      # a standalone redirection and capture nothing.
+      {
+        ${mkCleanup usingPrek}
+      } 2> "$TMPDIR/stderr"
 
       ${assertions}
 
