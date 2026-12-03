@@ -225,6 +225,7 @@ in {
             echo "jackpkgs: pnpm install will silently no-op against it. To restore a local install:" >&2
             echo "jackpkgs:   rm -rf node_modules && find . -name node_modules -type l -delete && pnpm install" >&2
           fi
+          ${jackpkgsLib.nodejs.warnDanglingNodeModules}
         '';
       };
 
