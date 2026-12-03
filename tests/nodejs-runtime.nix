@@ -214,17 +214,38 @@ in {
     ln -s "$PWD/packages/ok" node_modules/ok
     mkdir -p packages/ok/node_modules
 
-    ${helpers.nodejs.warnDanglingNodeModules} 2> stderr
+    # The stdenv builder may already set some glob options; the snippet must
+    # leave whatever it found unchanged.
+    globs_before="$(shopt -p nullglob dotglob || true)"
+    # Grouped: the snippet ends in a newline, so a bare trailing `2>` would be
+    # a standalone redirection and capture nothing.
+    {
+      ${helpers.nodejs.warnDanglingNodeModules}
+    } 2> stderr
     grep -q '^jackpkgs: 4 node_modules link(s) point at a Nix store path that no longer exists' stderr
     grep -q 'pnpm install --frozen-lockfile' stderr
     # The subshell kept the glob options to itself.
-    if shopt -q nullglob || shopt -q dotglob; then
+    if [ "$(shopt -p nullglob dotglob || true)" != "$globs_before" ]; then
       echo "FAIL: glob options leaked" >&2; exit 1
     fi
 
     rm node_modules/left-pad node_modules/@scope/util packages/app/node_modules deploy/services/svc/node_modules
-    ${helpers.nodejs.warnDanglingNodeModules} 2> stderr
+    {
+      ${helpers.nodejs.warnDanglingNodeModules}
+    } 2> stderr
     test ! -s stderr
+
+    # A root node_modules that is itself a dangling link is reported too.
+    rm -rf node_modules
+    ln -s "$gone/node_modules" node_modules
+    {
+      ${helpers.nodejs.warnDanglingNodeModules}
+    } 2> stderr
+    grep -q '^jackpkgs: 1 node_modules link(s) point at a Nix store path that no longer exists' stderr
+
+    if [ -n "''${jackpkgs_dangling+x}" ]; then
+      echo "FAIL: jackpkgs_dangling leaked into the shell" >&2; exit 1
+    fi
 
     echo "✅ warnDanglingNodeModules"
     touch "$out"

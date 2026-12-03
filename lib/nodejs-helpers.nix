@@ -288,7 +288,7 @@ in {
         shopt -s nullglob dotglob
         n=0
         first=""
-        for l in node_modules/* node_modules/@*/* */node_modules */*/node_modules */*/*/node_modules; do
+        for l in node_modules node_modules/* node_modules/@*/* */node_modules */*/node_modules */*/*/node_modules; do
           if [ -L "$l" ] && [ ! -e "$l" ]; then
             n=$((n + 1))
             if [ -z "$first" ]; then first="$l"; fi
