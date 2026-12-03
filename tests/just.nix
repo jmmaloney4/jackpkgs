@@ -377,12 +377,16 @@ in {
   in {
     expr = {
       infraEnabled = perSystemCfg.just-flake.features.infra.enable;
-      # Forces the infra justfile too, which reads every pulumi field.
-      infraEvaluates = builtins.isString perSystemCfg.just-flake.features.infra.justfile.text;
+      # Forces every ENABLED feature's justfile, the text a consumer renders.
+      # A disabled feature (infra here) is never rendered, so its
+      # pulumi-dependent text must not be forced.
+      enabledEvaluate = lib.all (f: builtins.isString f.justfile.text) (
+        lib.filter (f: f.enable) (lib.attrValues perSystemCfg.just-flake.features)
+      );
     };
     expected = {
       infraEnabled = false;
-      infraEvaluates = true;
+      enabledEvaluate = true;
     };
   };
 
