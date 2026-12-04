@@ -249,7 +249,7 @@ in {
     resolvePackages
     ;
 
-  nodejs = {
+  nodejs = rec {
     findNodeModulesBin = pathVar: storePath: ''
       ${pathVar}="${storePath}/node_modules/.bin"
     '';
@@ -364,6 +364,66 @@ in {
       nm_bin="$nm_store/node_modules/.bin"
       if [ -d "$nm_bin" ]; then
         export PATH="$nm_bin:$PATH"
+      fi
+    '';
+
+    # Runtime for pre-commit / pre-push hooks (jackpkgs#502).
+    #
+    # A Nix check always runs against the source its `nodeModules` was built
+    # from.  A hook does not: it runs against a live checkout whose
+    # pnpm-lock.yaml may have moved on since the devshell evaluated the hook
+    # (a pulled dependency bump, a PR that adds a package, a worktree sharing
+    # the main checkout's hook config).  This is the single place that decides
+    # which dependency tree a hook resolves against, and every state is named:
+    #
+    #   1. The checkout has its own pnpm install: node_modules is a real
+    #      directory and node_modules/.modules.yaml is a regular file.
+    #      (mkWorkspaceRuntime links every root entry, so in a tree it built
+    #      that file is a symlink into the store; a node_modules that is itself
+    #      a symlink is someone else's tree, not this checkout's.)  Use the
+    #      install as-is and touch nothing: overwriting it with store links is
+    #      what made the next `pnpm install` fail with Permission denied.
+    #   2. No own install, and pnpm-lock.yaml hashes to `lockfileHash`, the
+    #      lockfile the pinned tree was built from: link the pinned tree.
+    #   3. No own install, and the lockfile differs: refuse before any tool
+    #      runs, naming the stale environment and the remedy, instead of
+    #      letting tsc/vitest report a "missing package" in application code.
+    #
+    # `lockfileHash` is the sha256 (hex) of the eval-time pnpm-lock.yaml, or
+    # null when the workspace has none, which skips state 3's comparison.
+    # `sha256sum` is the command that hashes the live lockfile; this lib has no
+    # pkgs, so callers pass an absolute coreutils path.
+    mkHookRuntime = {
+      nodeModules,
+      workspaceRoot,
+      packages,
+      lockfileHash ? null,
+      sha256sum ? "sha256sum",
+      hookName ? "hook",
+    }: ''
+      if [ -d node_modules ] && [ ! -L node_modules ] && [ -f node_modules/.modules.yaml ] && [ ! -L node_modules/.modules.yaml ]; then
+        if [ -d node_modules/.bin ]; then
+          export PATH="$PWD/node_modules/.bin:$PATH"
+        fi
+      else
+        ${lib.optionalString (lockfileHash != null) ''
+        if [ -f pnpm-lock.yaml ]; then
+          jackpkgs_lock_hash="$(${sha256sum} pnpm-lock.yaml)"
+          jackpkgs_lock_hash="''${jackpkgs_lock_hash%% *}"
+          if [ "$jackpkgs_lock_hash" != ${lib.escapeShellArg lockfileHash} ]; then
+            {
+              echo ${lib.escapeShellArg "jackpkgs: ${hookName}: pnpm-lock.yaml changed after this hook's pinned node_modules was built,"}
+              echo 'jackpkgs: so it would run against stale dependencies (a missing package here is not a code error).'
+              echo 'jackpkgs: Fix it one of two ways:'
+              echo 'jackpkgs:   1. a local install, which hooks prefer from then on:'
+              echo 'jackpkgs:        find . -name node_modules -type l -delete; rm -rf node_modules; pnpm install'
+              echo 'jackpkgs:   2. re-evaluate the devshell (direnv reload) in the checkout that owns the hook config.'
+            } >&2
+            exit 1
+          fi
+        fi
+      ''}
+        ${mkWorkspaceRuntime {inherit nodeModules workspaceRoot packages;}}
       fi
     '';
   };
