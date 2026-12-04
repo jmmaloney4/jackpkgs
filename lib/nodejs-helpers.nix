@@ -254,6 +254,30 @@ in {
       ${pathVar}="${storePath}/node_modules/.bin"
     '';
 
+    # The pnpm version a package.json pins through `packageManager`
+    # ("pnpm@X.Y.Z", optionally "-prerelease" and "+sha512.…"), or null when
+    # the file or field is absent or names another package manager.  Pure, for
+    # eval-time use.
+    #
+    # A `pnpm@` value that is not a plain semver THROWS rather than returning
+    # null: package.json is repository content, the result is interpolated
+    # into shell (the pnpm-version-pin check, the devshell hint), and a
+    # skipped check would hide the typo.  So the only strings that can leave
+    # this function are [0-9A-Za-z.-].
+    pnpmPinFromPackageJson = packageJson: let
+      pm =
+        if builtins.pathExists packageJson
+        then (builtins.fromJSON (builtins.readFile packageJson)).packageManager or null
+        else null;
+      isPnpm = builtins.isString pm && lib.hasPrefix "pnpm@" pm;
+      m = builtins.match "pnpm@([0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?)(\\+[0-9A-Za-z.]+)?" pm;
+    in
+      if !isPnpm
+      then null
+      else if m == null
+      then throw "jackpkgs: package.json packageManager ${builtins.toJSON pm} is not pnpm@<semver>[+<hash>]"
+      else builtins.head m;
+
     # Shell that re-asserts the bin dirs of `packages` at the front of PATH.
     #
     # Interface: run it AFTER node_modules/.bin has been prepended. Every
