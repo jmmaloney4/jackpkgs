@@ -37,6 +37,12 @@
           When set, CLOUDSDK_CONFIG is exported in the devshell to isolate gcloud
           credentials, ADC, and configuration per-project.
           Defaults to the value of jackpkgs.gcp.iamOrg when that option is set.
+
+          If JACKPKGS_GCP_ADC_OVERRIDE_DIR is set when the devshell starts (an
+          agent launcher sets it), GOOGLE_APPLICATION_CREDENTIALS is
+          "$JACKPKGS_GCP_ADC_OVERRIDE_DIR/<profile>.json" instead of the user's
+          ADC, and executable-sourced external_account credentials are allowed.
+          gcloud itself still uses CLOUDSDK_CONFIG.
         '';
       };
     };

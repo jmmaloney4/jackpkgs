@@ -140,8 +140,28 @@ in {
             export CLOUDSDK_CONFIG="$HOME/.config/gcloud-profiles/${gcpProfile}"
             export GOOGLE_APPLICATION_CREDENTIALS="$HOME/.config/gcloud-profiles/${gcpProfile}/application_default_credentials.json"
             mkdir -p "$CLOUDSDK_CONFIG"
+            # Agent fleet override (ergodicsystems/hq#380): when the launcher names a
+            # directory of non-user ADC files (keyless external_account WIF, one per
+            # profile), ADC for this profile comes from there instead of the user's
+            # login. A missing file is not a fallback: GOOGLE_APPLICATION_CREDENTIALS
+            # still names it, so every Google client fails loudly on the path.
+            if [ -n "''${JACKPKGS_GCP_ADC_OVERRIDE_DIR:-}" ]; then
+              export GOOGLE_APPLICATION_CREDENTIALS="$JACKPKGS_GCP_ADC_OVERRIDE_DIR/${gcpProfile}.json"
+              if [ -r "$GOOGLE_APPLICATION_CREDENTIALS" ]; then
+                export GOOGLE_EXTERNAL_ACCOUNT_ALLOW_EXECUTABLES=1
+              else
+                echo "jackpkgs: JACKPKGS_GCP_ADC_OVERRIDE_DIR has no ${gcpProfile}.json; Google ADC will fail" >&2
+              fi
+            fi
           ''
         )
+        # The override is keyed by profile: without one there is nothing to select,
+        # so say so rather than let an agent silently run on the user's ADC.
+        ++ lib.optional (gcpProfile == null) ''
+          if [ -n "''${JACKPKGS_GCP_ADC_OVERRIDE_DIR:-}" ]; then
+            echo "jackpkgs: JACKPKGS_GCP_ADC_OVERRIDE_DIR is set but jackpkgs.gcp.profile is not; Google ADC is not overridden" >&2
+          fi
+        ''
         ++ lib.optionals cfg.welcome.enable (
           lib.optional (cfg.welcome.message != null) ''[ -t 1 ] && echo ${lib.escapeShellArg cfg.welcome.message}''
           ++ lib.optional cfg.welcome.showJustHint ''[ -t 1 ] && echo ${lib.escapeShellArg cfg.welcome.justHintMessage}''
