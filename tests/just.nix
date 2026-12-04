@@ -363,4 +363,80 @@ in {
       adc = true;
     };
   };
+
+  # jackpkgs#499: flakeModules.just is importable a la carte, without the
+  # modules that declare jackpkgs.pulumi and jackpkgs.kubeconfig. Evaluated
+  # without optionsModule, so those option trees really are absent.
+  testJustSelfContainedWithoutPulumiOrKubeconfig = let
+    perSystemCfg =
+      (flakeParts.evalFlakeModule {inherit inputs;} {
+        systems = [system];
+        imports = [libModule pkgsModule justModule];
+      }).config.perSystem
+      system;
+  in {
+    expr = {
+      infraEnabled = perSystemCfg.just-flake.features.infra.enable;
+      # Forces every ENABLED feature's justfile, the text a consumer renders.
+      # A disabled feature (infra here) is never rendered, so its
+      # pulumi-dependent text must not be forced.
+      enabledEvaluate = lib.all (f: builtins.isString f.justfile.text) (
+        lib.filter (f: f.enable) (lib.attrValues perSystemCfg.just-flake.features)
+      );
+    };
+    expected = {
+      infraEnabled = false;
+      enabledEvaluate = true;
+    };
+  };
+
+  # The second shape from #499: pulumi declared and enabled, kubeconfig absent.
+  testJustPulumiWithoutKubeconfig = let
+    pulumiOnlyOptions = {lib, ...}: {
+      options.jackpkgs = {
+        pulumi = {
+          enable = lib.mkOption {
+            type = lib.types.bool;
+            default = false;
+          };
+          backendUrl = lib.mkOption {
+            type = lib.types.nullOr lib.types.str;
+            default = null;
+          };
+          secretsProvider = lib.mkOption {
+            type = lib.types.str;
+            default = "";
+          };
+          stacks = lib.mkOption {
+            type = lib.types.listOf lib.types.unspecified;
+            default = [];
+          };
+        };
+        outputs.pulumiJustfile = lib.mkOption {
+          type = lib.types.lines;
+          default = "";
+        };
+      };
+    };
+    text =
+      ((flakeParts.evalFlakeModule {inherit inputs;} {
+          systems = [system];
+          imports = [
+            pulumiOnlyOptions
+            libModule
+            pkgsModule
+            justModule
+            {
+              jackpkgs.pulumi = {
+                enable = true;
+                backendUrl = "gs://example-state";
+              };
+            }
+          ];
+        }).config.perSystem
+        system).just-flake.features.infra.justfile.text;
+  in {
+    expr = lib.hasInfix "login \"gs://example-state\"" text;
+    expected = true;
+  };
 }
