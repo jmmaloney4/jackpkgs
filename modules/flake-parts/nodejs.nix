@@ -139,7 +139,8 @@ in {
       # mkCaptureNodeModulesCli), and a shallow `//` merge would silently
       # replace jackpkgsLib.nodejs.* (captureNodeModules, findNodeModulesBin,
       # mkWorkspaceRuntime, ...) instead of adding to it.
-      captureNodeModulesCli = (import ../../lib {inherit pkgs;}).nodejs.mkCaptureNodeModulesCli;
+      pkgsLib = import ../../lib {inherit pkgs;};
+      captureNodeModulesCli = pkgsLib.nodejs.mkCaptureNodeModulesCli;
 
       # Installs with --frozen-lockfile. pnpm 11.4.0+ (pnpmPackage defaults to
       # pkgs.pnpm_11) fails closed on GitHub-release `.tgz` deps whose lockfile
@@ -189,6 +190,20 @@ in {
           ${captureNodeModulesCli}/bin/capture-node-modules "$out"
         '';
       };
+
+      # `jackpkgs-node-install`: a real, writable install in the checkout,
+      # offline from the pinned deps while the lockfile still matches
+      # (jackpkgs#467; see lib/default.nix).
+      pnpmLockfile = cfg.projectRoot + "/pnpm-lock.yaml";
+      nodeInstall = pkgsLib.nodejs.mkNodeInstall {
+        inherit pnpmDeps;
+        lockfileHash =
+          if builtins.pathExists pnpmLockfile
+          then builtins.hashFile "sha256" pnpmLockfile
+          else null;
+        nodePackage = sysCfg.package;
+        inherit (sysCfg) pnpmPackage;
+      };
     in {
       jackpkgs.outputs.nodeModules = nodeModules;
       jackpkgs.outputs.pnpmDeps = pnpmDeps;
@@ -201,6 +216,7 @@ in {
         packages = [
           sysCfg.package
           sysCfg.pnpmPackage
+          nodeInstall
         ];
 
         shellHook = ''
@@ -224,6 +240,13 @@ in {
             echo "jackpkgs: node_modules is linked into the Nix store (left by a jackpkgs check or pre-commit hook run)." >&2
             echo "jackpkgs: pnpm install will silently no-op against it. To restore a local install:" >&2
             echo "jackpkgs:   rm -rf node_modules && find . -name node_modules -type l -delete && pnpm install" >&2
+          fi
+
+          # A fresh checkout or worktree has no node_modules, so source that
+          # resolves imports by walking up the tree (pulumi up, tsx) finds
+          # nothing even though the tools on PATH work (jackpkgs#467).
+          if [ -f "$PWD/pnpm-lock.yaml" ] && [ ! -e "$PWD/node_modules" ]; then
+            echo "jackpkgs: no node_modules in this checkout; run 'jackpkgs-node-install' (offline, from the pinned deps)." >&2
           fi
         '';
       };
