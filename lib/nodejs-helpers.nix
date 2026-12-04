@@ -268,6 +268,41 @@ in {
         export PATH="${lib.makeBinPath packages}:$PATH"
       '';
 
+    # Shell for the devshell's shellHook: warn when node_modules links in the
+    # checkout point at a store path that no longer exists (jackpkgs#450).
+    #
+    # Checks and hooks link the pinned tree into the checkout.  The tree a
+    # hook currently uses is GC-rooted through git-hooks.nix's config link,
+    # but links left by an *older* tree are not, so a GC leaves them dangling
+    # and tools report a missing package (Pulumi: "the Pulumi SDK has not been
+    # installed") instead of the real cause.  Hook runs re-link and heal
+    # themselves; ad-hoc tooling (pulumi up, tsx) does not.
+    #
+    # Looks at the root node_modules entries (scoped too) and at
+    # `node_modules` up to three directories deep, which covers
+    # packages/<pkg> and deploy/services/<svc>.  Runs in a subshell so the
+    # glob options never leak into the user's shell; prints nothing when
+    # nothing dangles.
+    warnDanglingNodeModules = ''
+      if jackpkgs_dangling="$(
+        shopt -s nullglob dotglob
+        n=0
+        first=""
+        for l in node_modules node_modules/* node_modules/@*/* */node_modules */*/node_modules */*/*/node_modules; do
+          if [ -L "$l" ] && [ ! -e "$l" ]; then
+            n=$((n + 1))
+            if [ -z "$first" ]; then first="$l"; fi
+          fi
+        done
+        if [ "$n" -gt 0 ]; then printf '%s %s' "$n" "$first"; else exit 1; fi
+      )"; then
+        echo "jackpkgs: ''${jackpkgs_dangling%% *} node_modules link(s) point at a Nix store path that no longer exists (e.g. ''${jackpkgs_dangling#* })," >&2
+        echo "jackpkgs: left by an older pinned tree and garbage-collected. Tools will report missing packages. Restore a local install:" >&2
+        echo "jackpkgs:   find . -name node_modules -type l -delete; rm -rf node_modules; pnpm install --frozen-lockfile" >&2
+      fi
+      unset jackpkgs_dangling
+    '';
+
     # Capture the pnpm-installed node_modules trees from the current directory
     # into "$out" — the output contract from ADR-028: root dependencies at
     # $out/node_modules, package-local trees at $out/<workspace>/node_modules.

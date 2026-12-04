@@ -209,6 +209,63 @@ in {
     text = runtime;
   };
 
+  # jackpkgs#450: dangling node_modules links (an older pinned tree, since
+  # garbage-collected) are reported once, with a count and an example; a
+  # healthy or link-free checkout prints nothing.
+  testWarnDanglingNodeModules = pkgs.runCommand "test-node-warn-dangling" {} ''
+    gone=/nix/store/00000000000000000000000000000000-node_modules
+    mkdir -p work/node_modules/@scope work/packages/app work/deploy/services/svc work/packages/ok
+    cd work
+    ln -s "$gone/node_modules/left-pad" node_modules/left-pad
+    ln -s "$gone/node_modules/@scope/util" node_modules/@scope/util
+    ln -s "$gone/packages/app/node_modules" packages/app/node_modules
+    ln -s "$gone/deploy/services/svc/node_modules" deploy/services/svc/node_modules
+    # A live link and a real directory are not reported.
+    ln -s "$PWD/packages/ok" node_modules/ok
+    mkdir -p packages/ok/node_modules
+
+    # The stdenv builder may already set some glob options; the snippet must
+    # leave whatever it found unchanged.
+    globs_before="$(shopt -p nullglob dotglob || true)"
+    # Grouped: the snippet ends in a newline, so a bare trailing `2>` would be
+    # a standalone redirection and capture nothing.
+    {
+      ${helpers.nodejs.warnDanglingNodeModules}
+    } 2> stderr
+    grep -q '^jackpkgs: 4 node_modules link(s) point at a Nix store path that no longer exists' stderr
+    grep -q 'pnpm install --frozen-lockfile' stderr
+    # The subshell kept the glob options to itself.
+    if [ "$(shopt -p nullglob dotglob || true)" != "$globs_before" ]; then
+      echo "FAIL: glob options leaked" >&2; exit 1
+    fi
+
+    rm node_modules/left-pad node_modules/@scope/util packages/app/node_modules deploy/services/svc/node_modules
+    {
+      ${helpers.nodejs.warnDanglingNodeModules}
+    } 2> stderr
+    test ! -s stderr
+
+    # A root node_modules that is itself a dangling link is reported too.
+    rm -rf node_modules
+    ln -s "$gone/node_modules" node_modules
+    {
+      ${helpers.nodejs.warnDanglingNodeModules}
+    } 2> stderr
+    grep -q '^jackpkgs: 1 node_modules link(s) point at a Nix store path that no longer exists' stderr
+
+    if [ -n "''${jackpkgs_dangling+x}" ]; then
+      echo "FAIL: jackpkgs_dangling leaked into the shell" >&2; exit 1
+    fi
+
+    echo "✅ warnDanglingNodeModules"
+    touch "$out"
+  '';
+
+  testWarnDanglingShellcheckClean = pkgs.writeShellApplication {
+    name = "test-node-warn-dangling-shellcheck";
+    text = helpers.nodejs.warnDanglingNodeModules;
+  };
+
   # --- mkHookRuntime (jackpkgs#502) -----------------------------------------
 
   # State 2: the lockfile matches the pinned tree, so the hook links it exactly
