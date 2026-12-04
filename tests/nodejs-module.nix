@@ -9,12 +9,16 @@
   pkgsModule = import ../modules/flake-parts/pkgs.nix {jackpkgsInputs = inputs;};
   shellModule = import ../modules/flake-parts/devshell.nix {jackpkgsInputs = inputs;};
   nodejsModule = import ../modules/flake-parts/nodejs.nix {jackpkgsInputs = inputs;};
+  # Provides _module.args.jackpkgsLib, which nodejs.nix needs once anything
+  # forces `checks` (the pnpm-version-pin check); consumers get it via all.nix.
+  libModule = import ../modules/flake-parts/lib.nix {jackpkgsInputs = inputs;};
 
   perSystem =
     (flakeParts.evalFlakeModule {inherit inputs;} {
       systems = [system];
       imports = [
         pkgsModule
+        libModule
         shellModule
         nodejsModule
         {
@@ -86,6 +90,7 @@ in {
         systems = [system];
         imports = [
           pkgsModule
+          libModule
           shellModule
           nodejsModule
           {
