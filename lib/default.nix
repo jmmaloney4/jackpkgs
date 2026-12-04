@@ -225,4 +225,112 @@ with pkgs.lib; rec {
         ${nodejsHelpers.nodejs.captureNodeModules}
       '';
     };
+
+  /*
+  A writable, local `pnpm install` built from the flake's pinned pnpm deps,
+  with no network access (jackpkgs#467).
+
+  The nodejs devshell builds `node_modules` in the store, and only its `.bin`
+  reaches PATH, so anything that resolves imports by walking up from a source
+  file (Pulumi's Node host, tsx, an ad-hoc script) finds nothing in a fresh
+  worktree. Linking the store tree into the checkout fools pnpm's up-to-date
+  check (ADR-047), so this makes a real install instead.
+
+  Run from the pnpm workspace root. In order, it:
+  - removes a jackpkgs store-link farm (left by checks or hooks), which
+    otherwise makes `pnpm install` a silent no-op;
+  - when pnpm-lock.yaml still hashes to `lockfileHash` (the lockfile the
+    deps were fetched for), unpacks the pinned store once into
+    $XDG_CACHE_HOME/jackpkgs/pnpm-store/<deps> (pruning older ones) and runs
+    `pnpm install --offline --frozen-lockfile` against it;
+  - when the lockfile has moved on, says so and runs an online
+    `pnpm install --frozen-lockfile`, since the pinned store lacks the new
+    packages.
+  Extra arguments are passed to `pnpm install`.
+
+  `pnpmDeps` is the fetchPnpmDeps output (or a shell expression naming it);
+  `lockfileHash` is a sha256 hex string or null (null skips the comparison).
+  `mkNodeInstallScript` returns the script text, so a test can run it inside
+  a build; `mkNodeInstall` wraps it as the `jackpkgs-node-install` command.
+  */
+  nodejs.mkNodeInstallScript = {
+    pnpmDeps,
+    lockfileHash,
+  }: ''
+    if [ ! -f pnpm-lock.yaml ]; then
+      echo "jackpkgs-node-install: no pnpm-lock.yaml in $PWD; run it from the pnpm workspace root." >&2
+      exit 1
+    fi
+    # Use the devshell's pnpm. Never let it switch to a downloaded one, which
+    # cannot run on NixOS (seven#761); and the lockfile was already verified
+    # when the deps were fetched.
+    export pnpm_config_pm_on_fail=ignore
+    export pnpm_config_trust_lockfile=true
+
+    if [ -L node_modules/.modules.yaml ] || [ -L node_modules/.pnpm ]; then
+      echo "jackpkgs-node-install: removing node_modules links into the Nix store left by checks or hooks" >&2
+      # Only links into the Nix store (what mkWorkspaceRuntime creates); a
+      # developer's own node_modules symlink elsewhere is left alone, and
+      # real node_modules directories are pruned rather than descended into.
+      find . -name node_modules \( -type l -lname '/nix/store/*' -exec rm -f -- {} + -o -prune \)
+      rm -rf node_modules
+    fi
+
+    ${pkgs.lib.optionalString (lockfileHash != null) ''
+      lock_hash="$(sha256sum pnpm-lock.yaml)"
+      if [ "''${lock_hash%% *}" != ${pkgs.lib.escapeShellArg lockfileHash} ]; then
+        echo "jackpkgs-node-install: pnpm-lock.yaml differs from the one the pinned deps were fetched for; installing online." >&2
+        exec pnpm install --frozen-lockfile "$@"
+      fi
+    ''}
+    deps="${pnpmDeps}"
+    cache="''${XDG_CACHE_HOME:-$HOME/.cache}/jackpkgs/pnpm-store"
+    store="$cache/$(basename "$deps")"
+    # The cache is shared by every checkout on the machine, and another
+    # jackpkgs-node-install may be reading any store in it. So a store is
+    # only ever published whole (unpacked privately, then one rename), and
+    # nothing in use is deleted: eviction takes only stores unused for 14
+    # days.
+    if [ ! -f "$store/.jackpkgs-complete" ]; then
+      echo "jackpkgs-node-install: unpacking the pinned pnpm store into $store" >&2
+      mkdir -p "$cache"
+      unpack="$(mktemp -d "$cache/.unpack.XXXXXX")"
+      tar --zstd -xf "$deps/pnpm-store.tar.zst" -C "$unpack"
+      chmod -R u+w "$unpack"
+      # fetchPnpmDeps ships pnpm 11's index as a SQL dump (reproducibility).
+      if [ -f "$unpack/v11/index.db.sql" ]; then
+        sqlite3 "$unpack/v11/index.db" < "$unpack/v11/index.db.sql"
+        rm "$unpack/v11/index.db.sql"
+      fi
+      touch "$unpack/.jackpkgs-complete"
+      # A store without its marker was never published (a run killed by an
+      # older version of this script); nobody can be using it.
+      if [ -e "$store" ] && [ ! -f "$store/.jackpkgs-complete" ]; then
+        rm -rf "$store"
+      fi
+      # If a concurrent run published first, its copy wins and ours goes.
+      if ! mv -T "$unpack" "$store" 2>/dev/null; then
+        rm -rf "$unpack"
+      fi
+    fi
+    # Mark this store as used; evict stores (and abandoned unpacks) idle for
+    # 14 days.
+    touch "$store/.jackpkgs-complete"
+    find "$cache" -mindepth 2 -maxdepth 2 -name .jackpkgs-complete -mtime +14 -printf '%h\0' \
+      | xargs -0r rm -rf --
+    find "$cache" -mindepth 1 -maxdepth 1 -name '.unpack.*' -mtime +14 -exec rm -rf -- {} +
+    exec pnpm install --offline --frozen-lockfile --store-dir "$store" "$@"
+  '';
+
+  nodejs.mkNodeInstall = {
+    pnpmDeps,
+    lockfileHash,
+    nodePackage,
+    pnpmPackage,
+  }:
+    pkgs.writeShellApplication {
+      name = "jackpkgs-node-install";
+      runtimeInputs = [nodePackage pnpmPackage pkgs.coreutils pkgs.findutils pkgs.gnutar pkgs.zstd pkgs.sqlite];
+      text = nodejs.mkNodeInstallScript {inherit pnpmDeps lockfileHash;};
+    };
 }

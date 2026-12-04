@@ -35,6 +35,15 @@
     inherit nodeModules workspaceRoot packages;
   };
 
+  # The hook runtime (jackpkgs#502) pinned to the lockfile "lock-v1\n".
+  pinnedLock = "lock-v1\n";
+  hookRuntime = helpers.nodejs.mkHookRuntime {
+    inherit nodeModules workspaceRoot packages;
+    lockfileHash = builtins.hashString "sha256" pinnedLock;
+    sha256sum = "${pkgs.coreutils}/bin/sha256sum";
+    hookName = "tsc";
+  };
+
   # Every case runs the same runtime script over a writable copy of the
   # workspace fixture; only the pre-existing on-disk state differs.
   mkRuntimeTest = {
@@ -42,6 +51,7 @@
     setup ? "",
     runtimeInvocations ? 1,
     assertions,
+    script ? runtime,
   }:
     pkgs.runCommand "test-node-workspace-runtime-${name}" {} ''
       mkdir -p work
@@ -51,7 +61,7 @@
 
       ${setup}
 
-      ${lib.concatStringsSep "\n" (lib.genList (_: runtime) runtimeInvocations)}
+      ${lib.concatStringsSep "\n" (lib.genList (_: script) runtimeInvocations)}
 
       ${assertions}
 
@@ -254,5 +264,96 @@ in {
   testWarnDanglingShellcheckClean = pkgs.writeShellApplication {
     name = "test-node-warn-dangling-shellcheck";
     text = helpers.nodejs.warnDanglingNodeModules;
+  };
+
+  # --- mkHookRuntime (jackpkgs#502) -----------------------------------------
+
+  # State 2: the lockfile matches the pinned tree, so the hook links it exactly
+  # as mkWorkspaceRuntime does.
+  testHookLinksPinnedTreeWhenLockfileMatches = mkRuntimeTest {
+    name = "hook-lockfile-matches";
+    script = hookRuntime;
+    setup = ''
+      printf '%s' ${lib.escapeShellArg pinnedLock} > pnpm-lock.yaml
+    '';
+    # Second pass: node_modules/.modules.yaml is now absent or a store link,
+    # never mistaken for an own install.
+    runtimeInvocations = 2;
+    assertions = commonAssertions;
+  };
+
+  # State 3: the checkout's lockfile moved on (a PR added a dependency). The
+  # hook must refuse with the remedy before touching node_modules, rather than
+  # run tsc/vitest against a tree that lacks the new package.
+  testHookRefusesStaleLockfile = mkRuntimeTest {
+    name = "hook-lockfile-stale";
+    script = "";
+    setup = ''
+      printf 'lock-v2\n' > pnpm-lock.yaml
+      if (${hookRuntime}) 2> stderr; then
+        echo "FAIL: hook runtime accepted a lockfile it was not built from" >&2
+        exit 1
+      fi
+      grep -q 'pnpm-lock.yaml changed' stderr
+      grep -q 'pnpm install' stderr
+      grep -q '^jackpkgs: tsc:' stderr
+    '';
+    assertions = ''
+      test ! -e node_modules
+      test ! -e packages/app/node_modules
+    '';
+  };
+
+  # A node_modules that is itself a symlink (to a store tree or another
+  # checkout) is not this checkout's install, even though .modules.yaml
+  # resolves to a regular file through it: the lockfile check still applies.
+  testHookIgnoresSymlinkedNodeModules = mkRuntimeTest {
+    name = "hook-symlinked-node-modules";
+    script = "";
+    setup = ''
+      printf 'lock-v2\n' > pnpm-lock.yaml
+      mkdir -p elsewhere
+      : > elsewhere/.modules.yaml
+      ln -s elsewhere node_modules
+      if (${hookRuntime}) 2> stderr; then
+        echo "FAIL: hook runtime treated a symlinked node_modules as an own install" >&2
+        exit 1
+      fi
+      grep -q 'pnpm-lock.yaml changed' stderr
+    '';
+    assertions = ''
+      test -L node_modules
+      test -f elsewhere/.modules.yaml
+    '';
+  };
+
+  # State 1: a real `pnpm install` is used as-is, even when the lockfile no
+  # longer matches the pinned tree, and nothing in it is replaced by a store
+  # link (the replacement is what broke the developer's next `pnpm install`).
+  testHookPrefersOwnInstall = mkRuntimeTest {
+    name = "hook-own-install";
+    script = hookRuntime;
+    setup = ''
+      printf 'lock-v2\n' > pnpm-lock.yaml
+      mkdir -p node_modules/left-pad node_modules/.bin packages/app/node_modules
+      echo own-install > node_modules/left-pad/marker
+      : > node_modules/.modules.yaml
+    '';
+    assertions = ''
+      test ! -L node_modules/.modules.yaml
+      test ! -L node_modules/left-pad
+      grep -qx own-install node_modules/left-pad/marker
+      test ! -L packages/app/node_modules
+      test ! -e node_modules/@scope
+      case ":$PATH:" in
+        *":$PWD/node_modules/.bin:"*) ;;
+        *) echo "FAIL: own install's .bin not on PATH" >&2; exit 1 ;;
+      esac
+    '';
+  };
+
+  testHookShellcheckClean = pkgs.writeShellApplication {
+    name = "test-node-hook-runtime-shellcheck";
+    text = hookRuntime;
   };
 }

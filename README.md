@@ -492,6 +492,7 @@ back.
 
   - Builds `node_modules` using `fetchPnpmDeps` + `pnpmConfigHook` and exposes `jackpkgs.outputs.nodeModules`.
   - Provides a Node.js devShell fragment: `jackpkgs.outputs.nodejsDevShell` with `pnpm` CLI.
+  - The devshell's `jackpkgs-node-install` makes a real, writable `node_modules` in a fresh checkout or worktree. It installs offline from the pinned deps while `pnpm-lock.yaml` still matches them, and online otherwise. Shell entry prints a one-line hint when `node_modules` is missing.
   - Discovers workspace packages from `pnpm-workspace.yaml` (supports `dir/*` glob patterns; `**` recursive globs not supported).
   - **Required**: Set `jackpkgs.nodejs.pnpmDepsHash` to the FOD hash of your pnpm dependencies. Run once without it to get the expected hash from the error, then add it.
   - When `inputs.jackpkgs.flakeModules.just` is also imported, the generated `justfile` includes `just update-pnpm-hash` plus `just update-pnpm-deps` as an alias.
