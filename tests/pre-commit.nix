@@ -230,6 +230,22 @@ in {
     expected = true;
   };
 
+  # Test-runner hooks run under git-env-scrub so a test's own `git` calls
+  # cannot inherit the pushing repo's GIT_DIR (seven#1010).
+  testPytestRunsUnderGitEnvScrub = let
+    hooks = getHooks [(mkConfigModule {})];
+  in {
+    expr = isStoreExe "git-env-scrub" hooks.pytest.entry;
+    expected = true;
+  };
+
+  testVitestRunsUnderGitEnvScrub = let
+    hooks = getHooks [(mkConfigModule {})];
+  in {
+    expr = isStoreExe "git-env-scrub" hooks.vitest.entry && lib.hasInfix "/bin/vitest-hook" hooks.vitest.entry;
+    expected = true;
+  };
+
   testVitestPrePushStage = let
     hooks = getHooks [(mkConfigModule {})];
   in {
