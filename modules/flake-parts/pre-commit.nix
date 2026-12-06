@@ -544,6 +544,20 @@ in {
               '';
             });
 
+        # Test-runner hooks (pytest, vitest) run under git, which exports the
+        # repository-local GIT_* variables to every hook (githooks(5)). A test
+        # that runs `git` against its own temp repos inherits them, and neither
+        # `cwd` nor `git -C` overrides GIT_DIR, so its commands write to the
+        # repository being pushed instead (seven#1010: core.bare and origin
+        # rewritten in a shared .git). Clear exactly the set git itself names
+        # before the runner starts; nothing else in the environment changes.
+        gitEnvScrub = lib.getExe (pkgs.writeShellApplication {
+          name = "git-env-scrub";
+          # git only for `rev-parse`, as an unexported shell variable: it is not
+          # put on PATH, so the wrapped runner keeps resolving the caller's git.
+          text = "git_bin=${pkgs.git}/bin/git\n" + builtins.readFile ./git-env-scrub.sh;
+        });
+
         vitestEntry = lib.getExe (pkgs.writeShellApplication {
           name = "vitest-hook";
           runtimeInputs = lib.optionals (vitestNodeModules != null) [vitestNodeModules];
@@ -692,7 +706,7 @@ in {
           settings.hooks.pytest = {
             enable = checksCfg.python.pytest.enable;
             package = sysCfg.python.pytest.package;
-            entry = "${lib.getExe' sysCfg.python.pytest.package "pytest"}${escapeExtraArgs checksCfg.python.pytest.extraArgs}";
+            entry = "${gitEnvScrub} ${lib.getExe' sysCfg.python.pytest.package "pytest"}${escapeExtraArgs checksCfg.python.pytest.extraArgs}";
             files = "\\.py$";
             stages = ["pre-push"];
             pass_filenames = false;
@@ -719,7 +733,7 @@ in {
           settings.hooks.vitest = {
             enable = checksCfg.vitest.enable;
             package = sysCfg.javascript.vitest.package;
-            entry = vitestEntry;
+            entry = "${gitEnvScrub} ${vitestEntry}";
             files = "\\.(js|ts|jsx|tsx)$";
             stages = ["pre-push"];
             pass_filenames = false;

@@ -862,6 +862,11 @@
             cache-target-pruner-script = import ./tests/cache-target-pruner-script.nix {
               inherit pkgs;
             };
+            # The test-runner hook wrapper clears git's repository-local
+            # variables (seven#1010), with a control showing the hazard.
+            git-env-scrub-script = import ./tests/git-env-scrub-script.nix {
+              inherit pkgs;
+            };
           }
           # The Home Manager module set instantiated with every module enabled
           # (ADR-051, garden#2074 Part B PR 3); value-level behaviour is the
