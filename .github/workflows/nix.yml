@@ -9,6 +9,8 @@ permissions:
   contents: read
   id-token: write
   packages: write
+  # sector7 >= cb92745 declares statuses: read (warm-gate); a caller must grant it or the run fails at startup.
+  statuses: read
 jobs:
   nix:
     uses: jmmaloney4/sector7/.github/workflows/nix.yml@cb9274503a224d6774edbac80f272c10cb61b266 # main
