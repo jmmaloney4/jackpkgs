@@ -6,10 +6,17 @@
 # override an inherited GIT_DIR, so a test configuring its own temp repo writes
 # to the hook's repository. Control: without the wrapper the write demonstrably
 # lands in the hook's repo, so the clean result under the wrapper is evidence.
+# Plus: the wrapper fails closed when git cannot list the variables.
 {pkgs}: let
   scrub = pkgs.writeShellApplication {
     name = "git-env-scrub";
     text = "git_bin=${pkgs.git}/bin/git\n" + builtins.readFile ../modules/flake-parts/git-env-scrub.sh;
+  };
+  # Same script whose `git rev-parse` cannot run: it must refuse, not run the
+  # command with the environment unscrubbed.
+  broken = pkgs.writeShellApplication {
+    name = "git-env-scrub-broken";
+    text = "git_bin=/nonexistent/git\n" + builtins.readFile ../modules/flake-parts/git-env-scrub.sh;
   };
 in
   pkgs.runCommand "git-env-scrub-script" {nativeBuildInputs = [pkgs.git pkgs.coreutils pkgs.diffutils];} ''
@@ -39,5 +46,11 @@ in
 
     # Non-git environment passes through untouched.
     test "$(KEEP=1 GIT_DIR=x ${scrub}/bin/git-env-scrub bash -c 'echo "''${KEEP:-}|''${GIT_DIR-unset}"')" = "1|unset"
+    # Fails closed when the variable list cannot be read.
+    if GIT_DIR=$PWD/hook-repo/.git ${broken}/bin/git-env-scrub-broken touch ran 2>/dev/null; then
+      echo "FAIL: wrapper ran the command although git rev-parse failed" >&2
+      exit 1
+    fi
+    test ! -e ran
     touch $out
   ''
