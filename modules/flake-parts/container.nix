@@ -93,7 +93,8 @@ in {
           A per-image or global `labels` entry for the same key overrides it.
           NOTE: this makes each image's hash change per commit, which is the
           point (traceability) but means images rebuild every commit. Set false
-          to opt out (e.g. for reproducible-by-content builds).
+          to opt out (e.g. for reproducible-by-content builds), globally here
+          or on one image with the per-image `addRevisionLabel`.
         '';
       };
     };
@@ -222,6 +223,20 @@ in {
                 type = types.nullOr types.str;
                 default = null;
                 description = "Per-image registry override. Falls back to jackpkgs.images.registry.";
+              };
+
+              addRevisionLabel = mkOption {
+                type = types.nullOr types.bool;
+                default = null;
+                description = ''
+                  Per-image override of jackpkgs.images.addRevisionLabel; null
+                  (the default) inherits it. Set false on an image whose
+                  identity must follow its content: one that an IaC program
+                  builds, pushes and deploys by digest. The revision label
+                  changes such an image on every consumer commit, so the stack
+                  re-pushes and redeploys it after any merge and its
+                  code-vs-state drift check never clears.
+                '';
               };
 
               fromImage = mkOption {
@@ -378,16 +393,21 @@ in {
       # imports this module, not jackpkgs). Clean tree -> rev (sha); dirty tree
       # -> dirtyRev ("<sha>-dirty"); no git info (tarball/path) -> null. `or`
       # swallows the missing-attr case in each step.
-      revisionLabels = lib.optionalAttrs cfg.addRevisionLabel (
-        let
-          revision = inputs.self.dirtyRev or inputs.self.rev or null;
-        in
-          lib.optionalAttrs (revision != null) {
-            "org.opencontainers.image.revision" = revision;
-          }
-      );
+      consumerRevision = inputs.self.dirtyRev or inputs.self.rev or null;
+      # The auto revision label, for an image that carries it.
+      revisionLabelsFor = add:
+        lib.optionalAttrs (add && consumerRevision != null) {
+          "org.opencontainers.image.revision" = consumerRevision;
+        };
     in
       builtins.mapAttrs (imageName: imageCfg: let
+        # null inherits jackpkgs.images.addRevisionLabel (as a null per-image
+        # registry inherits jackpkgs.images.registry).
+        revisionLabels = revisionLabelsFor (
+          if imageCfg.addRevisionLabel != null
+          then imageCfg.addRevisionLabel
+          else cfg.addRevisionLabel
+        );
         # Build common layer from commonPackages, unless the image opts out via
         # skipCommonLayer. Kept by default (including for fromImage), so distroless
         # or otherwise-minimal bases still get the shared userland. Opt out for a

@@ -368,6 +368,58 @@ in {
     expected = false;
   };
 
+  # A per-image addRevisionLabel = false opts that image out while the global
+  # switch stays on: the sibling image still carries the revision.
+  testRevisionLabelPerImageOptOut = let
+    images = getFlakeImagesWithSelf {rev = "6666666666666666666666666666666666666666";} [
+      {
+        jackpkgs.images.enable = true;
+        jackpkgs.images.registry = "ghcr.io/example/jackpkgs";
+
+        perSystem = {...}: {
+          jackpkgs.images.commonPackages = [];
+          jackpkgs.images.images.content-addressed = {
+            packages = [];
+            addRevisionLabel = false;
+          };
+          jackpkgs.images.images.demo.packages = [];
+        };
+      }
+    ];
+  in {
+    expr = {
+      optsOut = images.content-addressed.config ? Labels;
+      siblingKeepsIt = images.demo.config.Labels."org.opencontainers.image.revision" or null;
+    };
+    expected = {
+      optsOut = false;
+      siblingKeepsIt = "6666666666666666666666666666666666666666";
+    };
+  };
+
+  # A per-image addRevisionLabel = true opts one image in under a global false,
+  # so a consumer can stamp a few images without stamping all of them.
+  testRevisionLabelPerImageOptIn = let
+    images = getFlakeImagesWithSelf {rev = "7777777777777777777777777777777777777777";} [
+      {
+        jackpkgs.images.enable = true;
+        jackpkgs.images.registry = "ghcr.io/example/jackpkgs";
+        jackpkgs.images.addRevisionLabel = false;
+
+        perSystem = {...}: {
+          jackpkgs.images.commonPackages = [];
+          jackpkgs.images.images.stamped = {
+            packages = [];
+            addRevisionLabel = true;
+          };
+        };
+      }
+    ];
+  in {
+    expr = images.stamped.config.Labels."org.opencontainers.image.revision" or null;
+    expected = "7777777777777777777777777777777777777777";
+  };
+
   # skipCommonLayer defaults to true for fromImage (skip) and is overridable.
   testSkipCommonLayerDefaultAndOverride = let
     base = mkTestDerivation "base-image";
