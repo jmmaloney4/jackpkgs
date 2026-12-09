@@ -550,6 +550,7 @@ back.
     - `extraLayers` (list)
     - `labels` (attrset of string, default `{}`) - per-image OCI labels; overrides global labels on key collisions
     - `registry` (null or string) - override the global registry/repository prefix
+    - `addRevisionLabel` (null or bool, default `null`) - override the global `addRevisionLabel` for this image; `null` inherits it. Set `false` on an image an IaC program builds and deploys by digest: the revision label changes the image on every consumer commit, so such a stack redeploys it after any merge and its code-vs-state drift check never clears.
     - `fromImage` (null or derivation) - layer onto a base image instead of building from scratch
     - `skipCommonLayer` (bool) - skip the shared `commonPackages` layer for this image
   - Label precedence is `auto revision < jackpkgs.images.labels < image.labels`.
