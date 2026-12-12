@@ -20,15 +20,15 @@
   };
   codex-proxy-rs = {
     pname = "codex-proxy-rs";
-    version = "37bfb099d9b376876cc1398d3270f36ed96e599c";
+    version = "19bdcfd0a841708ade9b6768ec374e38bd773441";
     src = fetchFromGitHub {
       owner = "jmmaloney4";
       repo = "codex-proxy-rs";
-      rev = "37bfb099d9b376876cc1398d3270f36ed96e599c";
+      rev = "19bdcfd0a841708ade9b6768ec374e38bd773441";
       fetchSubmodules = false;
-      sha256 = "sha256-rVLI8o6fFano3ufbaSRcTSv0L4jlUBQeKmpE5hWFC9E=";
+      sha256 = "sha256-ncsNlJCmgK4vKeWD9KnJQjLUXek+GiBMdZhBRcPlL2U=";
     };
-    date = "2026-12-08";
+    date = "2026-12-12";
   };
   dbn-cli = {
     pname = "dbn-cli";

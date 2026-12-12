@@ -22,7 +22,7 @@
     },
     "codex-proxy-rs": {
         "cargoLock": null,
-        "date": "2026-12-08",
+        "date": "2026-12-12",
         "extract": null,
         "name": "codex-proxy-rs",
         "passthru": null,
@@ -34,12 +34,12 @@
             "name": null,
             "owner": "jmmaloney4",
             "repo": "codex-proxy-rs",
-            "rev": "37bfb099d9b376876cc1398d3270f36ed96e599c",
-            "sha256": "sha256-rVLI8o6fFano3ufbaSRcTSv0L4jlUBQeKmpE5hWFC9E=",
+            "rev": "19bdcfd0a841708ade9b6768ec374e38bd773441",
+            "sha256": "sha256-ncsNlJCmgK4vKeWD9KnJQjLUXek+GiBMdZhBRcPlL2U=",
             "sparseCheckout": [],
             "type": "github"
         },
-        "version": "37bfb099d9b376876cc1398d3270f36ed96e599c"
+        "version": "19bdcfd0a841708ade9b6768ec374e38bd773441"
     },
     "dbn-cli": {
         "cargoLock": null,
