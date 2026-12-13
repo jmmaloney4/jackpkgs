@@ -25,7 +25,7 @@ jobs:
        !contains(github.event.comment.body, 'no claude review') &&
        !contains(github.event.comment.body, 'disable claude review') &&
        !contains(github.event.comment.body, 'claude review is not needed'))
-    uses: jmmaloney4/sector7/.github/workflows/claude-review.yml@62871bf49a82fd562a603828c05d06dec857d124 # main
+    uses: jmmaloney4/sector7/.github/workflows/claude-review.yml@5d074e692bc1f99b573fd5ae01eeaa907229eb87 # main
     with:
       runs-on: '["self-hosted", "heavy"]'
       repository: ${{ github.repository }}
