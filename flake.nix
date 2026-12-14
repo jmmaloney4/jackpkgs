@@ -572,6 +572,27 @@
 
               test -L packages/app/node_modules
               node packages/app/index.js | grep -qx "pass"
+
+              # A re-run over its own links (a retried job in a reused
+              # checkout) is accepted, not refused as an install (exit 4):
+              # whatever the link left at node_modules/.modules.yaml is not
+              # a regular file of its own, which is what exit 4 tests for.
+              test ! -L node_modules
+              if [ -f node_modules/.modules.yaml ] && [ ! -L node_modules/.modules.yaml ]; then
+                echo "FAIL: the link left a real .modules.yaml; a re-run would refuse" >&2
+                exit 1
+              fi
+              (
+                set -euo pipefail
+                ${nodejsHelpers.nodejs.mkCiNodeModulesLink {
+                nodeModules = "$NIX_BUILD_TOP/captured";
+                workspaceRoot = fixtureNonhoistedDep;
+                packages = ["packages/app" "packages/lib"];
+                lockfileHash = builtins.hashFile "sha256" (fixtureNonhoistedDep + "/pnpm-lock.yaml");
+                sha256sum = "${pkgs.coreutils}/bin/sha256sum";
+              }}
+              )
+              node packages/app/index.js | grep -qx "pass"
             '';
           };
 
