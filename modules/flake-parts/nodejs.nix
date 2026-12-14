@@ -44,6 +44,22 @@ in {
         description = "Root of the Node.js project (containing pnpm-lock.yaml and pnpm-workspace.yaml).";
       };
 
+      ciNodeModulesLink = mkOption {
+        type = types.bool;
+        default = false;
+        description = ''
+          Provide `ci-node-modules-link` (room-of-requirement/seven#1068): put
+          it in `.#ci-pulumi`, expose it as `packages.ci-node-modules-link` and
+          `jackpkgs.outputs.ciNodeModulesLink`, and add
+          `checks.ci-node-modules-link`. Set it in a repo whose sector7
+          `pulumi.yml` caller passes `node_modules: nix`; the two are one
+          decision, made explicitly on both sides. Off, `.#ci-pulumi` does not
+          carry the pinned node_modules closure and no check is added.
+          Requires a pnpm-lock.yaml under `projectRoot` (evaluation fails
+          without one: there is nothing to pin).
+        '';
+      };
+
       prePnpmInstall = mkOption {
         type = types.lines;
         default = "";
@@ -114,6 +130,19 @@ in {
         type = types.nullOr types.package;
         default = null;
         description = "The pnpm deps FOD derivation (useful for debugging/caching).";
+      };
+
+      options.jackpkgs.outputs.ciNodeModulesLink = mkOption {
+        type = types.nullOr types.package;
+        default = null;
+        description = ''
+          The `ci-node-modules-link` command (jackpkgsLib.nodejs.mkCiNodeModulesLink):
+          links `nodeModules` into a CI checkout instead of `pnpm install`, and
+          refuses unless the checkout's pnpm-lock.yaml is the one the tree was
+          built from. Null when the project has no pnpm-lock.yaml. The Pulumi
+          module puts it in `.#ci-pulumi`; sector7's pulumi.yml runs it for
+          `node_modules: nix` (room-of-requirement/seven#1068).
+        '';
       };
 
       options.jackpkgs.outputs.nodejsDevShell = mkOption {
@@ -193,6 +222,60 @@ in {
 
       pnpmPin = jackpkgsLib.nodejs.pnpmPinFromPackageJson (cfg.projectRoot + "/package.json");
 
+      # `ci-node-modules-link` (room-of-requirement/seven#1068). Workspace
+      # packages are resolved the way the tsc/vitest checks resolve them;
+      # mkFromYAML reads a JSON-content pnpm-workspace.yaml without IFD.
+      ciLinkEnabled =
+        cfg.ciNodeModulesLink
+        && (builtins.pathExists pnpmLockfile
+          || throw "jackpkgs.nodejs.ciNodeModulesLink needs a pnpm-lock.yaml in jackpkgs.nodejs.projectRoot (${toString cfg.projectRoot}); there is nothing to pin without one.");
+      ciLinkPackages = jackpkgsLib.resolvePackages {
+        explicit = null;
+        workspaceRoot = cfg.projectRoot;
+        fromYAML = pkgsLib.mkFromYAML {jsonSidecar = true;};
+      };
+      ciNodeModulesLink = pkgs.writeShellScriptBin "ci-node-modules-link" ''
+        set -euo pipefail
+        ${jackpkgsLib.nodejs.mkCiNodeModulesLink {
+          inherit nodeModules;
+          workspaceRoot = cfg.projectRoot;
+          packages = ciLinkPackages;
+          lockfileHash = builtins.hashFile "sha256" pnpmLockfile;
+          sha256sum = "${pkgs.coreutils}/bin/sha256sum";
+        }}
+      '';
+
+      # Every declared dependency of the root and of each workspace package
+      # resolves after a link (package-local or hoisted to the root), in a
+      # scratch tree holding only the lockfile: no copy of the project source.
+      # optionalDependencies and peers are platform- or host-dependent, so
+      # they are not asserted.
+      ciLinkDeps = pkg: let
+        manifest = cfg.projectRoot + "/${pkg}/package.json";
+        json =
+          if builtins.pathExists manifest
+          then builtins.fromJSON (builtins.readFile manifest)
+          else {};
+      in
+        builtins.attrNames ((json.dependencies or {}) // (json.devDependencies or {}));
+      ciLinkResolves = pkg: dep: ''
+        if [ ! -e ${lib.escapeShellArg "${pkg}/node_modules/${dep}"} ] && [ ! -e ${lib.escapeShellArg "node_modules/${dep}"} ]; then
+          echo ${lib.escapeShellArg "ci-node-modules-link: ${pkg} depends on ${dep}, which does not resolve after linking"} >&2
+          missing=1
+        fi
+      '';
+      ciLinkAssertions = lib.concatMapStrings (pkg: lib.concatMapStrings (ciLinkResolves pkg) (ciLinkDeps pkg)) (["."] ++ ciLinkPackages);
+      ciNodeModulesLinkCheck = pkgs.runCommand "ci-node-modules-link" {nativeBuildInputs = [ciNodeModulesLink];} ''
+        set -euo pipefail
+        mkdir ws && cd ws
+        cp ${pnpmLockfile} pnpm-lock.yaml
+        ci-node-modules-link
+        missing=0
+        ${ciLinkAssertions}
+        [ "$missing" -eq 0 ]
+        touch $out
+      '';
+
       # `jackpkgs-node-install`: a real, writable install in the checkout,
       # offline from the pinned deps while the lockfile still matches
       # (jackpkgs#467; see lib/default.nix).
@@ -209,10 +292,15 @@ in {
     in {
       jackpkgs.outputs.nodeModules = nodeModules;
       jackpkgs.outputs.pnpmDeps = pnpmDeps;
+      jackpkgs.outputs.ciNodeModulesLink = lib.mkIf ciLinkEnabled ciNodeModulesLink;
 
       # Buildable directly so `just update-pnpm-hash` can provoke the FOD hash
       # mismatch without building the entire devshell closure alongside it.
-      packages.pnpm-deps = pnpmDeps;
+      # optionalAttrs, not mkIf: `packages` is lazyAttrsOf, where an mkIf'd
+      # attribute stays present and throws when forced.
+      packages =
+        {pnpm-deps = pnpmDeps;}
+        // lib.optionalAttrs ciLinkEnabled {ci-node-modules-link = ciNodeModulesLink;};
 
       # package.json's `packageManager` must name the devshell's own pnpm
       # (seven#761).  On a mismatch pnpm switches itself to a downloaded
@@ -220,17 +308,19 @@ in {
       # fetched by a different pnpm than the one that wrote the lockfile.
       # Pin the version the devshell provides (or change `pnpmPackage`); a
       # Renovate bump of one without the other fails here.
-      checks = lib.optionalAttrs (pnpmPin != null) {
-        pnpm-version-pin =
-          if pnpmPin == sysCfg.pnpmPackage.version
-          then pkgs.runCommand "pnpm-version-pin" {} "touch $out"
-          else
-            pkgs.runCommand "pnpm-version-pin" {} ''
-              echo ${lib.escapeShellArg "package.json pins pnpm@${pnpmPin}, but the devshell's pnpm (jackpkgs.nodejs.pnpmPackage) is ${sysCfg.pnpmPackage.version}."} >&2
-              echo ${lib.escapeShellArg "Set \"packageManager\": \"pnpm@${sysCfg.pnpmPackage.version}\" or change jackpkgs.nodejs.pnpmPackage (seven#761)."} >&2
-              exit 1
-            '';
-      };
+      checks =
+        lib.optionalAttrs ciLinkEnabled {ci-node-modules-link = ciNodeModulesLinkCheck;}
+        // lib.optionalAttrs (pnpmPin != null) {
+          pnpm-version-pin =
+            if pnpmPin == sysCfg.pnpmPackage.version
+            then pkgs.runCommand "pnpm-version-pin" {} "touch $out"
+            else
+              pkgs.runCommand "pnpm-version-pin" {} ''
+                echo ${lib.escapeShellArg "package.json pins pnpm@${pnpmPin}, but the devshell's pnpm (jackpkgs.nodejs.pnpmPackage) is ${sysCfg.pnpmPackage.version}."} >&2
+                echo ${lib.escapeShellArg "Set \"packageManager\": \"pnpm@${sysCfg.pnpmPackage.version}\" or change jackpkgs.nodejs.pnpmPackage (seven#761)."} >&2
+                exit 1
+              '';
+        };
 
       jackpkgs.outputs.nodejsDevShell = pkgs.mkShell {
         packages = [

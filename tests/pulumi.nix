@@ -29,6 +29,8 @@
     defaultStack ? "dev",
     stacks ? [],
     nodejsEnable ? false,
+    nodejsProjectRoot ? ../.,
+    ciNodeModulesLink ? false,
   }: {
     _module.check = false;
     perSystem = {pkgs, ...}: {
@@ -37,7 +39,8 @@
     jackpkgs.nodejs = lib.mkIf nodejsEnable {
       enable = true;
       pnpmDepsHash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
-      projectRoot = ../.;
+      projectRoot = nodejsProjectRoot;
+      inherit ciNodeModulesLink;
     };
     jackpkgs.pulumi = {
       enable = true;
@@ -90,6 +93,41 @@ in {
   in {
     expr = builtins.elem perSystemCfg.jackpkgs.nodejs.pnpmPackage perSystemCfg.jackpkgs.pulumi.ci.packages;
     expected = true;
+  };
+
+  # sector7's pulumi.yml `node_modules: nix` runs it inside .#ci-pulumi
+  # (room-of-requirement/seven#1068).
+  testCiPulumiPackagesIncludeCiNodeModulesLinkWhenNodejsEnabled = let
+    perSystemCfg = getPerSystemCfg [
+      (mkConfigModule {
+        nodejsEnable = true;
+        nodejsProjectRoot = ./fixtures/integration/simple-pnpm;
+        ciNodeModulesLink = true;
+      })
+    ];
+  in {
+    expr = map (p: p.name) (lib.filter (p: p.name == "ci-node-modules-link") perSystemCfg.jackpkgs.pulumi.ci.packages);
+    expected = ["ci-node-modules-link"];
+  };
+
+  # Not opted in: .#ci-pulumi does not carry the node_modules closure.
+  testCiPulumiPackagesOmitCiNodeModulesLinkUnlessOptedIn = let
+    perSystemCfg = getPerSystemCfg [
+      (mkConfigModule {
+        nodejsEnable = true;
+        nodejsProjectRoot = ./fixtures/integration/simple-pnpm;
+      })
+    ];
+  in {
+    expr = lib.any (p: p.name == "ci-node-modules-link") perSystemCfg.jackpkgs.pulumi.ci.packages;
+    expected = false;
+  };
+
+  testCiPulumiPackagesOmitCiNodeModulesLinkWithoutNodejs = let
+    perSystemCfg = getPerSystemCfg [(mkConfigModule {})];
+  in {
+    expr = lib.any (p: p.name == "ci-node-modules-link") perSystemCfg.jackpkgs.pulumi.ci.packages;
+    expected = false;
   };
 
   testPulumiJustfileQuotesDefaultStack = let

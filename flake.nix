@@ -347,6 +347,28 @@
             }
             // extraAttrs);
 
+        # checks.ci-node-modules-link as a consumer gets it: the real nodejs
+        # module over a workspace whose app depends on a sibling via
+        # `workspace:*`, the link the captured tree omits (ADR-047), so the
+        # check's scratch tree must recreate it (room-of-requirement/seven#1068).
+        ciLinkConsumerChecks =
+          (inputs.flake-parts.lib.evalFlakeModule {inherit inputs;} {
+            systems = [system];
+            imports = map (m: import m {jackpkgsInputs = inputs;}) [
+              ./modules/flake-parts/lib.nix
+              ./modules/flake-parts/pkgs.nix
+              ./modules/flake-parts/devshell.nix
+              ./modules/flake-parts/nodejs.nix
+            ];
+            jackpkgs.nodejs = {
+              enable = true;
+              ciNodeModulesLink = true;
+              pnpmDepsHash = "sha256-cnrJCL+ZkGR2kcjSzFdOwmUExhX2F/JDtLzG/NwAiH4=";
+              projectRoot = fixtureNonhoistedDep;
+            };
+          }).config.perSystem
+          system;
+
         # pnpm integration fixtures. Each is a full build (pnpm install + checkCommand),
         # aggregated into the single `fixture-tests` check below rather than exposed
         # individually.
@@ -522,6 +544,56 @@
 
               # And nothing in the capture dangles.
               test -z "$(find "$out" -xtype l -print -quit)"
+            '';
+          };
+
+          pnpm-ci-node-modules-link-consumer-check = ciLinkConsumerChecks.checks.ci-node-modules-link;
+
+          # ci-node-modules-link (room-of-requirement/seven#1068) on a real
+          # captured tree: a CI checkout with no install, linked instead of
+          # `pnpm install`, must resolve the workspace and its external deps.
+          pnpm-ci-node-modules-link = mkPnpmFixtureCheck {
+            name = "ci-node-modules-link";
+            src = fixtureNonhoistedDep;
+            depsHash = "sha256-cnrJCL+ZkGR2kcjSzFdOwmUExhX2F/JDtLzG/NwAiH4=";
+            checkCommand = ''
+              ${captureNodeModulesCli}/bin/capture-node-modules "$NIX_BUILD_TOP/captured"
+              rm -rf node_modules packages/app/node_modules packages/lib/node_modules
+
+              (
+                set -euo pipefail
+                ${nodejsHelpers.nodejs.mkCiNodeModulesLink {
+                nodeModules = "$NIX_BUILD_TOP/captured";
+                workspaceRoot = fixtureNonhoistedDep;
+                packages = ["packages/app" "packages/lib"];
+                lockfileHash = builtins.hashFile "sha256" (fixtureNonhoistedDep + "/pnpm-lock.yaml");
+                sha256sum = "${pkgs.coreutils}/bin/sha256sum";
+              }}
+              )
+
+              test -L packages/app/node_modules
+              node packages/app/index.js | grep -qx "pass"
+
+              # A re-run over its own links (a retried job in a reused
+              # checkout) is accepted, not refused as an install (exit 4):
+              # whatever the link left at node_modules/.modules.yaml is not
+              # a regular file of its own, which is what exit 4 tests for.
+              test ! -L node_modules
+              if [ -f node_modules/.modules.yaml ] && [ ! -L node_modules/.modules.yaml ]; then
+                echo "FAIL: the link left a real .modules.yaml; a re-run would refuse" >&2
+                exit 1
+              fi
+              (
+                set -euo pipefail
+                ${nodejsHelpers.nodejs.mkCiNodeModulesLink {
+                nodeModules = "$NIX_BUILD_TOP/captured";
+                workspaceRoot = fixtureNonhoistedDep;
+                packages = ["packages/app" "packages/lib"];
+                lockfileHash = builtins.hashFile "sha256" (fixtureNonhoistedDep + "/pnpm-lock.yaml");
+                sha256sum = "${pkgs.coreutils}/bin/sha256sum";
+              }}
+              )
+              node packages/app/index.js | grep -qx "pass"
             '';
           };
 

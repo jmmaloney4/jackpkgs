@@ -485,5 +485,52 @@ in {
         ${mkWorkspaceRuntime {inherit nodeModules workspaceRoot packages;}}
       fi
     '';
+
+    # `ci-node-modules-link`: the pinned node_modules tree, linked into a CI
+    # checkout in place of `pnpm install` (room-of-requirement/seven#1068).
+    #
+    # sector7's reusable pulumi.yml runs it when a caller passes
+    # `node_modules: nix`; a job then writes symlinks instead of a pnpm store
+    # plus node_modules (~0.45 GB per job on a zeus preview runner), and the
+    # tree comes from the runner's /nix.  Linking is mkWorkspaceRuntime, the
+    # layout every node-based jackpkgs check already runs against.
+    #
+    # Unlike mkHookRuntime, which has a fallback for each state, CI has
+    # exactly one acceptable state, and every other one refuses before
+    # anything is written:
+    #   - no pnpm-lock.yaml in $PWD (not the workspace root): exit 2;
+    #   - pnpm-lock.yaml does not hash to `lockfileHash`, the lockfile the
+    #     tree was built from (the checkout is not the evaluated commit): exit 3;
+    #   - node_modules already holds a real pnpm install: exit 4.
+    # The caller fails the job on a refusal and never falls back to an
+    # install, so a stale tree cannot pass a preview silently.
+    #
+    # `lockfileHash` is the sha256 (hex) of the eval-time pnpm-lock.yaml and is
+    # required: a workspace without one has nothing to pin. `sha256sum` is an
+    # absolute path, since this lib has no pkgs.
+    mkCiNodeModulesLink = {
+      nodeModules,
+      workspaceRoot,
+      packages,
+      lockfileHash,
+      sha256sum ? "sha256sum",
+    }: ''
+      if [ ! -f pnpm-lock.yaml ]; then
+        echo "ci-node-modules-link: run it from the pnpm workspace root (no pnpm-lock.yaml in $PWD)" >&2
+        exit 2
+      fi
+      jackpkgs_lock_hash="$(${sha256sum} pnpm-lock.yaml)"
+      jackpkgs_lock_hash="''${jackpkgs_lock_hash%% *}"
+      if [ "$jackpkgs_lock_hash" != ${lib.escapeShellArg lockfileHash} ]; then
+        echo "ci-node-modules-link: pnpm-lock.yaml ($jackpkgs_lock_hash) is not the lockfile the pinned tree was built from (${lockfileHash}); refusing" >&2
+        exit 3
+      fi
+      if [ -f node_modules/.modules.yaml ] && [ ! -L node_modules/.modules.yaml ]; then
+        echo "ci-node-modules-link: node_modules already holds a pnpm install; refusing to replace it" >&2
+        exit 4
+      fi
+      ${mkWorkspaceRuntime {inherit nodeModules workspaceRoot packages;}}
+      echo "ci-node-modules-link: linked ${nodeModules} into $PWD (${toString (builtins.length packages)} workspace packages)" >&2
+    '';
   };
 }
