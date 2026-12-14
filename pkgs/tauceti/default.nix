@@ -38,6 +38,7 @@ python313Packages.buildPythonApplication {
       rich
       textual
       cryptography
+      anthropic
       tauceti-tools
     ]
     ++ lib.optionals stdenv.hostPlatform.isDarwin [
@@ -48,6 +49,8 @@ python313Packages.buildPythonApplication {
   # Upstream's hatch metadata declares `tauceti-review` as a Git direct ref; we supply the
   # engine as a wrapped store binary + TAUCETI_REVIEW_ENGINE_DIR instead.
   pythonRemoveDeps = ["tauceti-review"];
+  # Worker pyproject wants anthropic>=2.12; nixpkgs-unstable 5845f98 still has 2.3.0.
+  pythonRelaxDeps = ["anthropic"];
 
   # Upstream's tests drive `gh` and the agent CLIs against live services.
   doCheck = false;
