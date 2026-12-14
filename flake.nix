@@ -525,6 +525,33 @@
             '';
           };
 
+          # ci-node-modules-link (room-of-requirement/seven#1068) on a real
+          # captured tree: a CI checkout with no install, linked instead of
+          # `pnpm install`, must resolve the workspace and its external deps.
+          pnpm-ci-node-modules-link = mkPnpmFixtureCheck {
+            name = "ci-node-modules-link";
+            src = fixtureNonhoistedDep;
+            depsHash = "sha256-cnrJCL+ZkGR2kcjSzFdOwmUExhX2F/JDtLzG/NwAiH4=";
+            checkCommand = ''
+              ${captureNodeModulesCli}/bin/capture-node-modules "$NIX_BUILD_TOP/captured"
+              rm -rf node_modules packages/app/node_modules packages/lib/node_modules
+
+              (
+                set -euo pipefail
+                ${nodejsHelpers.nodejs.mkCiNodeModulesLink {
+                nodeModules = "$NIX_BUILD_TOP/captured";
+                workspaceRoot = fixtureNonhoistedDep;
+                packages = ["packages/app" "packages/lib"];
+                lockfileHash = builtins.hashFile "sha256" (fixtureNonhoistedDep + "/pnpm-lock.yaml");
+                sha256sum = "${pkgs.coreutils}/bin/sha256sum";
+              }}
+              )
+
+              test -L packages/app/node_modules
+              node packages/app/index.js | grep -qx "pass"
+            '';
+          };
+
           # End-to-end regression test for the garden failure mode (ADR-047):
           # capture the tree the way nodejs.nix does, consume it the way
           # checks/pre-commit do (mkWorkspaceRuntime against a checkout whose

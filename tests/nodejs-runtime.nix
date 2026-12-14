@@ -44,6 +44,24 @@
     hookName = "tsc";
   };
 
+  # The CI linker (room-of-requirement/seven#1068), pinned to the same lockfile.
+  # Each script runs in a subshell so a refusal's exit is observable.
+  ciLink = helpers.nodejs.mkCiNodeModulesLink {
+    inherit nodeModules workspaceRoot packages;
+    lockfileHash = builtins.hashString "sha256" pinnedLock;
+    sha256sum = "${pkgs.coreutils}/bin/sha256sum";
+  };
+  ciLinkRefuses = code: ''
+    rc=0
+    (set -euo pipefail; ${ciLink}) 2> stderr || rc=$?
+    if [ "$rc" -ne ${toString code} ]; then
+      echo "FAIL: ci-node-modules-link exited $rc, expected refusal ${toString code}" >&2
+      cat stderr >&2
+      exit 1
+    fi
+    grep -q '^ci-node-modules-link: ' stderr
+  '';
+
   # Every case runs the same runtime script over a writable copy of the
   # workspace fixture; only the pre-existing on-disk state differs.
   mkRuntimeTest = {
@@ -350,6 +368,69 @@ in {
         *) echo "FAIL: own install's .bin not on PATH" >&2; exit 1 ;;
       esac
     '';
+  };
+
+  # --- mkCiNodeModulesLink (room-of-requirement/seven#1068) ------------------
+
+  # The one accepted state: the lockfile is the pinned one and there is no
+  # install. The tree is linked exactly as mkWorkspaceRuntime links it; a
+  # second run over its own links is accepted too.
+  testCiLinkLinksPinnedTree = mkRuntimeTest {
+    name = "ci-link-links";
+    script = "(set -euo pipefail; ${ciLink})";
+    setup = ''
+      printf '%s' ${lib.escapeShellArg pinnedLock} > pnpm-lock.yaml
+    '';
+    runtimeInvocations = 2;
+    assertions = commonAssertions;
+  };
+
+  # Not at the workspace root: refuse, write nothing.
+  testCiLinkRefusesOutsideRoot = mkRuntimeTest {
+    name = "ci-link-no-lockfile";
+    script = "";
+    setup = ciLinkRefuses 2;
+    assertions = ''
+      test ! -e node_modules
+    '';
+  };
+
+  # The checkout's lockfile is not the one the tree was built from: refuse
+  # before linking anything; never fall back to an install.
+  testCiLinkRefusesStaleLockfile = mkRuntimeTest {
+    name = "ci-link-stale-lockfile";
+    script = "";
+    setup = ''
+      printf 'lock-v2\n' > pnpm-lock.yaml
+      ${ciLinkRefuses 3}
+    '';
+    assertions = ''
+      test ! -e node_modules
+      test ! -e packages/app/node_modules
+    '';
+  };
+
+  # A real install is never replaced, even when the lockfile matches.
+  testCiLinkRefusesOwnInstall = mkRuntimeTest {
+    name = "ci-link-own-install";
+    script = "";
+    setup = ''
+      printf '%s' ${lib.escapeShellArg pinnedLock} > pnpm-lock.yaml
+      mkdir -p node_modules/left-pad
+      echo own-install > node_modules/left-pad/marker
+      : > node_modules/.modules.yaml
+      ${ciLinkRefuses 4}
+    '';
+    assertions = ''
+      test ! -L node_modules/left-pad
+      grep -qx own-install node_modules/left-pad/marker
+      test ! -e packages/app/node_modules
+    '';
+  };
+
+  testCiLinkShellcheckClean = pkgs.writeShellApplication {
+    name = "test-ci-node-modules-link-shellcheck";
+    text = ciLink;
   };
 
   testHookShellcheckClean = pkgs.writeShellApplication {

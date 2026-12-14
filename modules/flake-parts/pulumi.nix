@@ -180,6 +180,11 @@ in {
             then config.jackpkgs.nodejs.package
             else config.jackpkgs.pkgs.nodejs;
           pnpmPackages = lib.optional isNodeEnabled config.jackpkgs.nodejs.pnpmPackage;
+          # sector7's pulumi.yml runs it for `node_modules: nix`
+          # (room-of-requirement/seven#1068). Null without a pnpm-lock.yaml.
+          ciLinkPackages =
+            lib.optional (isNodeEnabled && config.jackpkgs.outputs.ciNodeModulesLink != null)
+            config.jackpkgs.outputs.ciNodeModulesLink;
         in
           with config.jackpkgs.pkgs;
             [
@@ -188,7 +193,8 @@ in {
               jq
               (google-cloud-sdk.withExtraComponents [google-cloud-sdk.components.gke-gcloud-auth-plugin])
             ]
-            ++ pnpmPackages;
+            ++ pnpmPackages
+            ++ ciLinkPackages;
         defaultText = lib.literalExpression ''
           with config.jackpkgs.pkgs; [
             pulumi-bin
@@ -196,11 +202,14 @@ in {
             jq
             (google-cloud-sdk.withExtraComponents [google-cloud-sdk.components.gke-gcloud-auth-plugin])
           ] ++ lib.optional config.jackpkgs.nodejs.enable config.jackpkgs.nodejs.pnpmPackage
+            ++ lib.optional (config.jackpkgs.outputs.ciNodeModulesLink != null) config.jackpkgs.outputs.ciNodeModulesLink
         '';
         description = ''
           Packages included in the ci-pulumi devshell. When the Node.js module
           is enabled, this includes its configured pnpm package so reusable
-          Pulumi CI workflows can run `pnpm install` inside `.#ci-pulumi`.
+          Pulumi CI workflows can run `pnpm install` inside `.#ci-pulumi`, and
+          `ci-node-modules-link`, which links the pinned node_modules instead
+          (sector7 pulumi.yml `node_modules: nix`).
         '';
       };
 
