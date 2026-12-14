@@ -44,6 +44,21 @@ in {
         description = "Root of the Node.js project (containing pnpm-lock.yaml and pnpm-workspace.yaml).";
       };
 
+      ciNodeModulesLinkCheck = mkOption {
+        type = types.bool;
+        default = true;
+        description = ''
+          Generate `checks.ci-node-modules-link`, which fails unless every
+          declared dependency of the root and of each workspace package
+          resolves after `ci-node-modules-link` (room-of-requirement/seven#1068).
+          A dependency the linked tree cannot serve (a `link:` target outside
+          the pnpm store, say) fails it, because a CI job using
+          `node_modules: nix` would fail the same way. Set false only in a
+          repo that does not run `node_modules: nix`; the command itself is
+          still provided.
+        '';
+      };
+
       prePnpmInstall = mkOption {
         type = types.lines;
         default = "";
@@ -277,8 +292,11 @@ in {
 
       # Buildable directly so `just update-pnpm-hash` can provoke the FOD hash
       # mismatch without building the entire devshell closure alongside it.
-      packages.pnpm-deps = pnpmDeps;
-      packages.ci-node-modules-link = lib.mkIf hasPnpmLock ciNodeModulesLink;
+      # optionalAttrs, not mkIf: `packages` is lazyAttrsOf, where an mkIf'd
+      # attribute stays present and throws when forced.
+      packages =
+        {pnpm-deps = pnpmDeps;}
+        // lib.optionalAttrs hasPnpmLock {ci-node-modules-link = ciNodeModulesLink;};
 
       # package.json's `packageManager` must name the devshell's own pnpm
       # (seven#761).  On a mismatch pnpm switches itself to a downloaded
@@ -287,7 +305,7 @@ in {
       # Pin the version the devshell provides (or change `pnpmPackage`); a
       # Renovate bump of one without the other fails here.
       checks =
-        lib.optionalAttrs hasPnpmLock {ci-node-modules-link = ciNodeModulesLinkCheck;}
+        lib.optionalAttrs (hasPnpmLock && cfg.ciNodeModulesLinkCheck) {ci-node-modules-link = ciNodeModulesLinkCheck;}
         // lib.optionalAttrs (pnpmPin != null) {
           pnpm-version-pin =
             if pnpmPin == sysCfg.pnpmPackage.version

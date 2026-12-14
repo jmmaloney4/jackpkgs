@@ -13,6 +13,27 @@
   # forces `checks` (the pnpm-version-pin check); consumers get it via all.nix.
   libModule = import ../modules/flake-parts/lib.nix {jackpkgsInputs = inputs;};
 
+  evalPerSystem = extra:
+    (flakeParts.evalFlakeModule {inherit inputs;} {
+      systems = [system];
+      imports = [
+        pkgsModule
+        libModule
+        shellModule
+        nodejsModule
+        {
+          _module.check = false;
+          jackpkgs.nodejs = {
+            enable = true;
+            pnpmDepsHash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+            projectRoot = ./fixtures/integration/simple-pnpm;
+          };
+        }
+        extra
+      ];
+    }).config.perSystem
+    system;
+
   perSystem =
     (flakeParts.evalFlakeModule {inherit inputs;} {
       systems = [system];
@@ -35,6 +56,48 @@
 
   attrs = perSystem.jackpkgs.outputs.nodeModules.drvAttrs;
 in {
+  # checks.ci-node-modules-link (room-of-requirement/seven#1068) is on by
+  # default and can be turned off; the command stays either way.
+  testCiNodeModulesLinkCheckDefaultsOn = let
+    withLock = evalPerSystem {};
+  in {
+    expr = {
+      check = withLock.checks ? ci-node-modules-link;
+      command = withLock.packages ? ci-node-modules-link;
+    };
+    expected = {
+      check = true;
+      command = true;
+    };
+  };
+
+  # No pnpm-lock.yaml: nothing to pin, so neither exists (and nothing throws).
+  testCiNodeModulesLinkAbsentWithoutLockfile = {
+    expr = {
+      check = perSystem.checks ? ci-node-modules-link;
+      command = perSystem.packages ? ci-node-modules-link;
+      output = perSystem.jackpkgs.outputs.ciNodeModulesLink;
+    };
+    expected = {
+      check = false;
+      command = false;
+      output = null;
+    };
+  };
+
+  testCiNodeModulesLinkCheckOptOut = let
+    optedOut = evalPerSystem {jackpkgs.nodejs.ciNodeModulesLinkCheck = false;};
+  in {
+    expr = {
+      check = optedOut.checks ? ci-node-modules-link;
+      command = optedOut.packages ? ci-node-modules-link;
+    };
+    expected = {
+      check = false;
+      command = true;
+    };
+  };
+
   # #449: auditTmpdir is skipped (it dominates fixup and guards nothing in a
   # pnpm tree), but fixup itself still runs, so patchShebangs and the ADR-047
   # noBrokenSymlinks guard stay in force.
