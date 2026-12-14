@@ -347,6 +347,27 @@
             }
             // extraAttrs);
 
+        # checks.ci-node-modules-link as a consumer gets it: the real nodejs
+        # module over a workspace whose app depends on a sibling via
+        # `workspace:*`, the link the captured tree omits (ADR-047), so the
+        # check's scratch tree must recreate it (room-of-requirement/seven#1068).
+        ciLinkConsumerChecks =
+          (inputs.flake-parts.lib.evalFlakeModule {inherit inputs;} {
+            systems = [system];
+            imports = map (m: import m {jackpkgsInputs = inputs;}) [
+              ./modules/flake-parts/lib.nix
+              ./modules/flake-parts/pkgs.nix
+              ./modules/flake-parts/devshell.nix
+              ./modules/flake-parts/nodejs.nix
+            ];
+            jackpkgs.nodejs = {
+              enable = true;
+              pnpmDepsHash = "sha256-cnrJCL+ZkGR2kcjSzFdOwmUExhX2F/JDtLzG/NwAiH4=";
+              projectRoot = fixtureNonhoistedDep;
+            };
+          }).config.perSystem
+          system;
+
         # pnpm integration fixtures. Each is a full build (pnpm install + checkCommand),
         # aggregated into the single `fixture-tests` check below rather than exposed
         # individually.
@@ -524,6 +545,8 @@
               test -z "$(find "$out" -xtype l -print -quit)"
             '';
           };
+
+          pnpm-ci-node-modules-link-consumer-check = ciLinkConsumerChecks.checks.ci-node-modules-link;
 
           # ci-node-modules-link (room-of-requirement/seven#1068) on a real
           # captured tree: a CI checkout with no install, linked instead of
