@@ -18,7 +18,7 @@ rustPlatform.buildRustPackage {
   # fetch dbn first and fails under `allow-import-from-derivation = false`
   # (cavinsresearch/zeus#5472). When nvfetcher bumps `version`, the build fails
   # with the new hash to put here.
-  cargoHash = "sha256-Zjbe8YGyZIBIb32yp9FCqO+VxsKVp6HQX0GO/inCAic=";
+  cargoHash = "sha256-KAjr7iND6vM+7ns1XDPwTTb0mw2Z46PixwReI1VfcJ4=";
 
   # Build only the CLI crate from the workspace.
   buildAndTestSubdir = "rust/dbn-cli";

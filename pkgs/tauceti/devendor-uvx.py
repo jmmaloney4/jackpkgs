@@ -108,8 +108,8 @@ if m.group(1) != progress_rev:
 assert_count(
     "tauceti_worker/review_runtime.py",
     r"TAUCETI_REVIEW_ENGINE_DIR",
-    1,
-    "the TAUCETI_REVIEW_ENGINE_DIR override in review_runtime.resolve",
+    2,
+    "the TAUCETI_REVIEW_ENGINE_DIR override in engine_directory and resolve",
 )
 assert_tree_count(
     "tauceti_worker/**/*.py",
@@ -149,8 +149,8 @@ edit(
 )
 edit(
     "tauceti_worker/cli.py",
-    r'if not ok and name in \("gh", "git", "uv/uvx", "gh auth"\):',
-    'if not ok and name in ("gh", "git", "gh auth"):',
+    r'if not ok and name in \("gh", "gh version", "git", "uv/uvx", "gh auth", "workflow scope", "data root"\):',
+    'if not ok and name in ("gh", "gh version", "git", "gh auth", "workflow scope", "data root"):',
     1,
     "the doctor hard-failure set",
 )

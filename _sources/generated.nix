@@ -32,13 +32,13 @@
   };
   dbn-cli = {
     pname = "dbn-cli";
-    version = "v0.73.0";
+    version = "v0.77.0";
     src = fetchFromGitHub {
       owner = "databento";
       repo = "dbn";
-      rev = "v0.73.0";
+      rev = "v0.77.0";
       fetchSubmodules = false;
-      sha256 = "sha256-NFt2vXYI5rGVUL1f7tJ4XLnMJ/mJmL4xoEKePcG4AXg=";
+      sha256 = "sha256-HqJWHTgRfWLymDyo33fwT7j0Fbw3Ye1ToCkkUyif5kM=";
     };
   };
   gawkbot-aarch64-darwin = {
@@ -99,31 +99,31 @@
   };
   nautilus-trader = {
     pname = "nautilus-trader";
-    version = "12982032fb970cabc085f00169c720792c3edecf";
+    version = "067e165d61ab674ff81128fcb5b53a8c1b87913f";
     src = fetchFromGitHub {
       owner = "nautechsystems";
       repo = "nautilus_trader";
-      rev = "12982032fb970cabc085f00169c720792c3edecf";
+      rev = "067e165d61ab674ff81128fcb5b53a8c1b87913f";
       fetchSubmodules = false;
-      sha256 = "sha256-Z1M/U2diBDt7LW1Ph2Mcymobjjp49ZVrTYMUhPq7pMY=";
+      sha256 = "sha256-GXpcz+r6q6Z2nui9n5oaIju4CXBQDaCZg+u0bwg/JRQ=";
     };
     cargoLock."Cargo.lock" = {
-      lockFile = ./. + "/sha256-Z1M_U2diBDt7LW1Ph2Mcymobjjp49ZVrTYMUhPq7pMY=/Cargo.lock";
+      lockFile = ./. + "/sha256-GXpcz+r6q6Z2nui9n5oaIju4CXBQDaCZg+u0bwg_JRQ=/Cargo.lock";
       outputHashes = {
         
       };
     };
-    date = "2026-11-14";
+    date = "2026-12-14";
   };
   pirateface = {
     pname = "pirateface";
-    version = "v0.2.24";
+    version = "v0.3.0";
     src = fetchFromGitHub {
       owner = "pirateface";
       repo = "pirateface_cli";
-      rev = "v0.2.24";
+      rev = "v0.3.0";
       fetchSubmodules = false;
-      sha256 = "sha256-fCT7/pNUO5X41YGc7Wyh2IZFrimodDgqnvwzdLgQ70g=";
+      sha256 = "sha256-PGP/48LEOGcC9v+oIk07SZptEeHLdUKiDfwcQ92GjXc=";
     };
   };
   spooktacular = {
@@ -140,48 +140,48 @@
   };
   tauceti = {
     pname = "tauceti";
-    version = "5c0040f30def41dd04f5466391e5b146f1d397a8";
+    version = "eb5bf8da4495e2d8343ea90f9b093b45dff9448f";
     src = fetchFromGitHub {
       owner = "TauCetiProject";
       repo = "TauCetiWorker";
-      rev = "5c0040f30def41dd04f5466391e5b146f1d397a8";
+      rev = "eb5bf8da4495e2d8343ea90f9b093b45dff9448f";
       fetchSubmodules = false;
-      sha256 = "sha256-QvZOW5zSCn0C0vbvtnDKtbbiIKLvJsk9T2BNxDTKLhg=";
+      sha256 = "sha256-oBKm/eFPc+gIxrhrpFqR/4/GVskU1pjsk/vlh8euphQ=";
     };
-    date = "2026-11-15";
+    date = "2026-12-14";
   };
   tauceti-progress = {
     pname = "tauceti-progress";
-    version = "f1bbda821ca37f509074e1e088fde673e368e329";
+    version = "07b1a6ba97fc8d6b21094c6f9e21d654b6b5cd9c";
     src = fetchFromGitHub {
       owner = "TauCetiProject";
       repo = "TauCetiProgress";
-      rev = "f1bbda821ca37f509074e1e088fde673e368e329";
+      rev = "07b1a6ba97fc8d6b21094c6f9e21d654b6b5cd9c";
       fetchSubmodules = false;
-      sha256 = "sha256-Wj6wbLnI5z2iGoW0X7x3re3bYd4Fde63JKQa0Xme8kY=";
+      sha256 = "sha256-6qZNWg38ExIH8YdLywRfg+nnRm8izYeMAHobr+6+Ln0=";
     };
   };
   tauceti-review = {
     pname = "tauceti-review";
-    version = "b0aec30cddeb7f9dd3a2ef7031e8ef5d2758c986";
+    version = "ad7a899f6faf31e7095a42f08b1935e0edf07a3f";
     src = fetchFromGitHub {
       owner = "TauCetiProject";
       repo = "TauCetiReview";
-      rev = "b0aec30cddeb7f9dd3a2ef7031e8ef5d2758c986";
+      rev = "ad7a899f6faf31e7095a42f08b1935e0edf07a3f";
       fetchSubmodules = false;
-      sha256 = "sha256-1Amcq4GWeB7K7SisM/kkZ+TFqbt0XlboRCZOzYGfGY4=";
+      sha256 = "sha256-YATdZ0f6pJXmxtv/kbRa4P22qbElC4NdF3+GlM9Pltg=";
     };
-    date = "2026-11-14";
+    date = "2026-12-13";
   };
   tauceti-tools = {
     pname = "tauceti-tools";
-    version = "4c7381d3a47fd9b9f7aa786dd2a28c375e36fee6";
+    version = "2177f5f0362dadd878c3892c8398c5efac86da16";
     src = fetchFromGitHub {
       owner = "TauCetiProject";
       repo = "TauCetiTools";
-      rev = "4c7381d3a47fd9b9f7aa786dd2a28c375e36fee6";
+      rev = "2177f5f0362dadd878c3892c8398c5efac86da16";
       fetchSubmodules = false;
-      sha256 = "sha256-rbXErL+j4vUAnrXrhcKfszzKRNhOoL76oqT3fnxyI8M=";
+      sha256 = "sha256-Y8RTt/G/B8lD0QJqRG6lAq8qvMXrgOIaNI+swSjCqxk=";
     };
   };
   tod = {
