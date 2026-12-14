@@ -362,6 +362,7 @@
             ];
             jackpkgs.nodejs = {
               enable = true;
+              ciNodeModulesLink = true;
               pnpmDepsHash = "sha256-cnrJCL+ZkGR2kcjSzFdOwmUExhX2F/JDtLzG/NwAiH4=";
               projectRoot = fixtureNonhoistedDep;
             };

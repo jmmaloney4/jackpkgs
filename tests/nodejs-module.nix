@@ -56,27 +56,16 @@
 
   attrs = perSystem.jackpkgs.outputs.nodeModules.drvAttrs;
 in {
-  # checks.ci-node-modules-link (room-of-requirement/seven#1068) is on by
-  # default and can be turned off; the command stays either way.
-  testCiNodeModulesLinkCheckDefaultsOn = let
+  # ci-node-modules-link (room-of-requirement/seven#1068) is opt-in, like
+  # sector7's `node_modules: nix`; on, all three appear; on without a lockfile,
+  # evaluation refuses.
+  testCiNodeModulesLinkOffByDefault = let
     withLock = evalPerSystem {};
   in {
     expr = {
       check = withLock.checks ? ci-node-modules-link;
       command = withLock.packages ? ci-node-modules-link;
-    };
-    expected = {
-      check = true;
-      command = true;
-    };
-  };
-
-  # No pnpm-lock.yaml: nothing to pin, so neither exists (and nothing throws).
-  testCiNodeModulesLinkAbsentWithoutLockfile = {
-    expr = {
-      check = perSystem.checks ? ci-node-modules-link;
-      command = perSystem.packages ? ci-node-modules-link;
-      output = perSystem.jackpkgs.outputs.ciNodeModulesLink;
+      output = withLock.jackpkgs.outputs.ciNodeModulesLink;
     };
     expected = {
       check = false;
@@ -85,17 +74,46 @@ in {
     };
   };
 
-  testCiNodeModulesLinkCheckOptOut = let
-    optedOut = evalPerSystem {jackpkgs.nodejs.ciNodeModulesLinkCheck = false;};
+  testCiNodeModulesLinkOptIn = let
+    optedIn = evalPerSystem {jackpkgs.nodejs.ciNodeModulesLink = true;};
   in {
     expr = {
-      check = optedOut.checks ? ci-node-modules-link;
-      command = optedOut.packages ? ci-node-modules-link;
+      check = optedIn.checks ? ci-node-modules-link;
+      command = optedIn.packages ? ci-node-modules-link;
+      output = optedIn.jackpkgs.outputs.ciNodeModulesLink.name;
     };
     expected = {
-      check = false;
+      check = true;
       command = true;
+      output = "ci-node-modules-link";
     };
+  };
+
+  testCiNodeModulesLinkRefusesWithoutLockfile = let
+    noLock =
+      (flakeParts.evalFlakeModule {inherit inputs;} {
+        systems = [system];
+        imports = [
+          pkgsModule
+          libModule
+          shellModule
+          nodejsModule
+          {
+            _module.check = false;
+            jackpkgs.nodejs = {
+              enable = true;
+              ciNodeModulesLink = true;
+              pnpmDepsHash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+              projectRoot = ./fixtures/checks/pnpm-workspace;
+            };
+          }
+        ];
+      }).config.perSystem
+      system;
+  in {
+    expr = noLock.packages ? ci-node-modules-link;
+    expectedError.type = "ThrownError";
+    expectedError.msg = "needs a pnpm-lock.yaml";
   };
 
   # #449: auditTmpdir is skipped (it dominates fixup and guards nothing in a

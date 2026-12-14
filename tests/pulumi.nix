@@ -30,6 +30,7 @@
     stacks ? [],
     nodejsEnable ? false,
     nodejsProjectRoot ? ../.,
+    ciNodeModulesLink ? false,
   }: {
     _module.check = false;
     perSystem = {pkgs, ...}: {
@@ -39,6 +40,7 @@
       enable = true;
       pnpmDepsHash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
       projectRoot = nodejsProjectRoot;
+      inherit ciNodeModulesLink;
     };
     jackpkgs.pulumi = {
       enable = true;
@@ -100,6 +102,7 @@ in {
       (mkConfigModule {
         nodejsEnable = true;
         nodejsProjectRoot = ./fixtures/integration/simple-pnpm;
+        ciNodeModulesLink = true;
       })
     ];
   in {
@@ -107,9 +110,14 @@ in {
     expected = ["ci-node-modules-link"];
   };
 
-  # No pnpm-lock.yaml (jackpkgs' own root): nothing to pin, so no linker.
-  testCiPulumiPackagesOmitCiNodeModulesLinkWithoutLockfile = let
-    perSystemCfg = getPerSystemCfg [(mkConfigModule {nodejsEnable = true;})];
+  # Not opted in: .#ci-pulumi does not carry the node_modules closure.
+  testCiPulumiPackagesOmitCiNodeModulesLinkUnlessOptedIn = let
+    perSystemCfg = getPerSystemCfg [
+      (mkConfigModule {
+        nodejsEnable = true;
+        nodejsProjectRoot = ./fixtures/integration/simple-pnpm;
+      })
+    ];
   in {
     expr = lib.any (p: p.name == "ci-node-modules-link") perSystemCfg.jackpkgs.pulumi.ci.packages;
     expected = false;

@@ -44,18 +44,19 @@ in {
         description = "Root of the Node.js project (containing pnpm-lock.yaml and pnpm-workspace.yaml).";
       };
 
-      ciNodeModulesLinkCheck = mkOption {
+      ciNodeModulesLink = mkOption {
         type = types.bool;
-        default = true;
+        default = false;
         description = ''
-          Generate `checks.ci-node-modules-link`, which fails unless every
-          declared dependency of the root and of each workspace package
-          resolves after `ci-node-modules-link` (room-of-requirement/seven#1068).
-          A dependency the linked tree cannot serve (a `link:` target outside
-          the pnpm store, say) fails it, because a CI job using
-          `node_modules: nix` would fail the same way. Set false only in a
-          repo that does not run `node_modules: nix`; the command itself is
-          still provided.
+          Provide `ci-node-modules-link` (room-of-requirement/seven#1068): put
+          it in `.#ci-pulumi`, expose it as `packages.ci-node-modules-link` and
+          `jackpkgs.outputs.ciNodeModulesLink`, and add
+          `checks.ci-node-modules-link`. Set it in a repo whose sector7
+          `pulumi.yml` caller passes `node_modules: nix`; the two are one
+          decision, made explicitly on both sides. Off, `.#ci-pulumi` does not
+          carry the pinned node_modules closure and no check is added.
+          Requires a pnpm-lock.yaml under `projectRoot` (evaluation fails
+          without one: there is nothing to pin).
         '';
       };
 
@@ -224,7 +225,10 @@ in {
       # `ci-node-modules-link` (room-of-requirement/seven#1068). Workspace
       # packages are resolved the way the tsc/vitest checks resolve them;
       # mkFromYAML reads a JSON-content pnpm-workspace.yaml without IFD.
-      hasPnpmLock = builtins.pathExists pnpmLockfile;
+      ciLinkEnabled =
+        cfg.ciNodeModulesLink
+        && (builtins.pathExists pnpmLockfile
+          || throw "jackpkgs.nodejs.ciNodeModulesLink needs a pnpm-lock.yaml in jackpkgs.nodejs.projectRoot (${toString cfg.projectRoot}); there is nothing to pin without one.");
       ciLinkPackages = jackpkgsLib.resolvePackages {
         explicit = null;
         workspaceRoot = cfg.projectRoot;
@@ -288,7 +292,7 @@ in {
     in {
       jackpkgs.outputs.nodeModules = nodeModules;
       jackpkgs.outputs.pnpmDeps = pnpmDeps;
-      jackpkgs.outputs.ciNodeModulesLink = lib.mkIf hasPnpmLock ciNodeModulesLink;
+      jackpkgs.outputs.ciNodeModulesLink = lib.mkIf ciLinkEnabled ciNodeModulesLink;
 
       # Buildable directly so `just update-pnpm-hash` can provoke the FOD hash
       # mismatch without building the entire devshell closure alongside it.
@@ -296,7 +300,7 @@ in {
       # attribute stays present and throws when forced.
       packages =
         {pnpm-deps = pnpmDeps;}
-        // lib.optionalAttrs hasPnpmLock {ci-node-modules-link = ciNodeModulesLink;};
+        // lib.optionalAttrs ciLinkEnabled {ci-node-modules-link = ciNodeModulesLink;};
 
       # package.json's `packageManager` must name the devshell's own pnpm
       # (seven#761).  On a mismatch pnpm switches itself to a downloaded
@@ -305,7 +309,7 @@ in {
       # Pin the version the devshell provides (or change `pnpmPackage`); a
       # Renovate bump of one without the other fails here.
       checks =
-        lib.optionalAttrs (hasPnpmLock && cfg.ciNodeModulesLinkCheck) {ci-node-modules-link = ciNodeModulesLinkCheck;}
+        lib.optionalAttrs ciLinkEnabled {ci-node-modules-link = ciNodeModulesLinkCheck;}
         // lib.optionalAttrs (pnpmPin != null) {
           pnpm-version-pin =
             if pnpmPin == sysCfg.pnpmPackage.version
