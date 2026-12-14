@@ -59,10 +59,11 @@ fetch.github = "jmmaloney4/codex-proxy-rs"
 # fetches at runtime.
 #
 # TauCetiTools is a shared Python library (and `tauceti-tools` CLI) that all three wheels
-# declare as a git-pinned dependency. Manual pin matches TauCetiProgress 2d7bd8b7; worker and
+# declare as a git-pinned dependency. Manual pin matches TauCetiProgress 07b1a6ba
+# (`git+https://github.com/TauCetiProject/TauCetiTools@2177f5f0…`); worker and
 # review pyproject pins may lag but `pythonRuntimeDepsCheck` only requires the distribution name.
 [tauceti-tools]
-src.manual = "4c7381d3a47fd9b9f7aa786dd2a28c375e36fee6"
+src.manual = "2177f5f0362dadd878c3892c8398c5efac86da16"
 fetch.github = "TauCetiProject/TauCetiTools"
 
 [tauceti]
@@ -78,7 +79,7 @@ fetch.github = "TauCetiProject/TauCetiReview"
 # diverge from what every other worker runs. pkgs/tauceti asserts these two agree at build
 # time, so bumping `tauceti` without bumping this fails the build instead of drifting.
 [tauceti-progress]
-src.manual = "f1bbda821ca37f509074e1e088fde673e368e329"
+src.manual = "07b1a6ba97fc8d6b21094c6f9e21d654b6b5cd9c"
 fetch.github = "TauCetiProject/TauCetiProgress"
 
 [pirateface]
