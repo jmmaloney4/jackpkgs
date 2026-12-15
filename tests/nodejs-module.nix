@@ -55,6 +55,10 @@
     system;
 
   attrs = perSystem.jackpkgs.outputs.nodeModules.drvAttrs;
+
+  filesetFixtureRoot = ./fixtures/nodejs-pnpm-install-fileset;
+  evalNodeModulesDrv = projectRoot:
+    (evalPerSystem {jackpkgs.nodejs.projectRoot = projectRoot;}).jackpkgs.outputs.nodeModules.drvPath;
 in {
   # ci-node-modules-link (room-of-requirement/seven#1068) is opt-in, like
   # sector7's `node_modules: nix`; on, all three appear; on without a lockfile,
@@ -114,6 +118,23 @@ in {
     expr = noLock.packages ? ci-node-modules-link;
     expectedError.type = "ThrownError";
     expectedError.msg = "needs a pnpm-lock.yaml";
+  };
+
+  # jackpkgs#528: node_modules (and pnpmDeps) src is a pnpm-input fileset only.
+  testNodeModulesDrvPathStableOnUnrelatedFileChange = let
+    a = evalNodeModulesDrv (filesetFixtureRoot + "/with-extra-a");
+    b = evalNodeModulesDrv (filesetFixtureRoot + "/with-extra-b");
+  in {
+    expr = a == b;
+    expected = true;
+  };
+
+  testNodeModulesDrvPathChangesOnPackageJsonEdit = let
+    unchanged = evalNodeModulesDrv (filesetFixtureRoot + "/with-extra-a");
+    bumped = evalNodeModulesDrv (filesetFixtureRoot + "/pkg-bump");
+  in {
+    expr = unchanged != bumped;
+    expected = true;
   };
 
   # #449: auditTmpdir is skipped (it dominates fixup and guards nothing in a

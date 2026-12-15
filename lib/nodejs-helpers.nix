@@ -250,6 +250,53 @@ in {
     ;
 
   nodejs = rec {
+    # Paths under `projectRoot` that `pnpm install --frozen-lockfile` reads
+    # (workspace root only; workspace `package.json` files are added separately).
+    pnpmInstallRootNames = [
+      "package.json"
+      "pnpm-lock.yaml"
+      "pnpm-workspace.yaml"
+      "pnpm-workspace.yml"
+      ".npmrc"
+      "pnpmfile.cjs"
+      ".pnpmfile.cjs"
+    ];
+
+    # Narrow `projectRoot` to the files that key `pnpmDeps` / `node_modules`, so
+    # unrelated repository edits do not rebuild the pinned install trees
+    # (jackpkgs#528).
+    mkPnpmInstallSource = {
+      projectRoot,
+      fromYAML,
+      extraFileset ? lib.fileset.empty,
+    }: let
+      pathUnder = rel: projectRoot + "/${rel}";
+      exists = rel: builtins.pathExists (pathUnder rel);
+      workspacePackages = discoverPnpmPackages {inherit projectRoot fromYAML;};
+      patchPaths = let
+        pkgJsonPath = pathUnder "package.json";
+        pkgJson =
+          if builtins.pathExists pkgJsonPath
+          then builtins.fromJSON (builtins.readFile pkgJsonPath)
+          else {};
+        patched = (pkgJson.pnpm or {}).patchedDependencies or {};
+        paths = map validateWorkspacePath (lib.attrValues patched);
+      in
+        lib.filter exists paths;
+      relativePaths =
+        lib.filter exists pnpmInstallRootNames
+        ++ map (pkg: "${pkg}/package.json") (lib.filter (pkg: exists "${pkg}/package.json") workspacePackages)
+        ++ patchPaths;
+      merged = lib.fileset.unions (
+        map (rel: lib.fileset.maybeMissing (pathUnder rel)) relativePaths
+        ++ [extraFileset]
+      );
+    in
+      lib.fileset.toSource {
+        root = projectRoot;
+        fileset = merged;
+      };
+
     findNodeModulesBin = pathVar: storePath: ''
       ${pathVar}="${storePath}/node_modules/.bin"
     '';
