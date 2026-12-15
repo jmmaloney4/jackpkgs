@@ -58,7 +58,9 @@
 
   filesetFixtureRoot = ./fixtures/nodejs-pnpm-install-fileset;
   evalNodeModulesDrv = projectRoot:
-    (evalPerSystem {jackpkgs.nodejs.projectRoot = projectRoot;}).jackpkgs.outputs.nodeModules.drvPath;
+    (evalPerSystem {
+      jackpkgs.nodejs.projectRoot = lib.mkForce projectRoot;
+    }).jackpkgs.outputs.nodeModules.drvPath;
 in {
   # ci-node-modules-link (room-of-requirement/seven#1068) is opt-in, like
   # sector7's `node_modules: nix`; on, all three appear; on without a lockfile,
