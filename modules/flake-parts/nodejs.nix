@@ -79,10 +79,12 @@ in {
           Extra `lib.fileset` merged into the narrowed source used for
           `fetchPnpmDeps` and the `node_modules` derivation. The default
           includes `pnpm-lock.yaml`, workspace `package.json` files,
-          `pnpm-workspace.yaml` (or `.yml`), `.npmrc`, pnpmfile hooks, and
-          paths listed in the root `package.json` `pnpm.patchedDependencies`.
-          Set this when pnpm reads additional repository files during install
-          (for example a pnpmfile that imports local modules).
+          `pnpm-workspace.yaml` (or `.yml`), `.npmrc`, pnpmfile hooks,
+          `pnpm.patchedDependencies` / workspace `patchedDependencies`, and
+          local `file:` / `link:` dependency targets declared in package
+          manifests. Set this when pnpm reads additional repository files during
+          install (for example lifecycle scripts or a pnpmfile that imports
+          local modules).
         '';
       };
     };
