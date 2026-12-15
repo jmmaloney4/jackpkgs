@@ -272,7 +272,10 @@ in {
     }: let
       pathUnder = rel: projectRoot + "/${rel}";
       exists = rel: builtins.pathExists (pathUnder rel);
-      workspacePackages = discoverPnpmPackages {inherit projectRoot fromYAML;};
+      workspacePackages = discoverPnpmPackages {
+        workspaceRoot = projectRoot;
+        inherit fromYAML;
+      };
       patchPaths = let
         pkgJsonPath = pathUnder "package.json";
         pkgJson =
