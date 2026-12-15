@@ -71,6 +71,22 @@ in {
           are verified by output hash only).
         '';
       };
+
+      pnpmInstallExtraFileset = mkOption {
+        type = types.raw;
+        default = null;
+        description = ''
+          Extra `lib.fileset` merged into the narrowed source used for
+          `fetchPnpmDeps` and the `node_modules` derivation. The default
+          includes `pnpm-lock.yaml`, workspace `package.json` files,
+          `pnpm-workspace.yaml` (or `.yml`), `.npmrc`, pnpmfile hooks,
+          `pnpm.patchedDependencies` / workspace `patchedDependencies`, and
+          local `file:` / `link:` dependency targets declared in package
+          manifests. Set this when pnpm reads additional repository files during
+          install (for example lifecycle scripts or a pnpmfile that imports
+          local modules).
+        '';
+      };
     };
 
     perSystem = mkDeferredModuleOption ({
@@ -175,9 +191,18 @@ in {
       # pkgs.pnpm_11) fails closed on GitHub-release `.tgz` deps whose lockfile
       # resolution has no `integrity` field (ERR_PNPM_MISSING_TARBALL_INTEGRITY);
       # such entries need a hand-added `integrity:` line. See pnpmDepsHash above.
+      pnpmInstallExtraFileset =
+        if cfg.pnpmInstallExtraFileset == null
+        then lib.fileset.empty
+        else cfg.pnpmInstallExtraFileset;
+      pnpmInstallSrc = jackpkgsLib.nodejs.mkPnpmInstallSource {
+        projectRoot = cfg.projectRoot;
+        fromYAML = pkgsLib.mkFromYAML {jsonSidecar = true;};
+        extraFileset = pnpmInstallExtraFileset;
+      };
       pnpmDeps = pkgs.fetchPnpmDeps {
         pname = "pnpm";
-        src = cfg.projectRoot;
+        src = pnpmInstallSrc;
         fetcherVersion = 4;
         pnpm = sysCfg.pnpmPackage;
         hash = cfg.pnpmDepsHash;
@@ -186,7 +211,7 @@ in {
 
       nodeModules = pkgs.stdenv.mkDerivation {
         name = "node_modules";
-        src = cfg.projectRoot;
+        src = pnpmInstallSrc;
 
         nativeBuildInputs = [
           sysCfg.package

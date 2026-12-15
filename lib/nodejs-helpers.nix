@@ -250,6 +250,93 @@ in {
     ;
 
   nodejs = rec {
+    # Paths under `projectRoot` that `pnpm install --frozen-lockfile` reads
+    # (workspace root only; workspace `package.json` files are added separately).
+    pnpmInstallRootNames = [
+      "package.json"
+      "pnpm-lock.yaml"
+      "pnpm-workspace.yaml"
+      "pnpm-workspace.yml"
+      ".npmrc"
+      "pnpmfile.cjs"
+      ".pnpmfile.cjs"
+      "pnpmfile.js"
+      ".pnpmfile.js"
+    ];
+
+    # Narrow `projectRoot` to the files that key `pnpmDeps` / `node_modules`, so
+    # unrelated repository edits do not rebuild the pinned install trees
+    # (jackpkgs#528).
+    mkPnpmInstallSource = {
+      projectRoot,
+      fromYAML,
+      extraFileset ? lib.fileset.empty,
+    }: let
+      pathUnder = rel: projectRoot + "/${rel}";
+      exists = rel: builtins.pathExists (pathUnder rel);
+      workspacePackages = discoverPnpmPackages {
+        workspaceRoot = projectRoot;
+        inherit fromYAML;
+      };
+      readPackageJson = rel: let
+        path = pathUnder rel;
+      in
+        if builtins.pathExists path
+        then builtins.fromJSON (builtins.readFile path)
+        else {};
+      workspaceYamlPath =
+        if builtins.pathExists (pathUnder "pnpm-workspace.yaml")
+        then pathUnder "pnpm-workspace.yaml"
+        else if builtins.pathExists (pathUnder "pnpm-workspace.yml")
+        then pathUnder "pnpm-workspace.yml"
+        else null;
+      workspaceSettings =
+        if workspaceYamlPath != null
+        then fromYAML workspaceYamlPath
+        else {};
+      patchPaths = let
+        pkgJson = readPackageJson "package.json";
+        patched =
+          (pkgJson.pnpm or {}).patchedDependencies or {}
+          // (workspaceSettings.patchedDependencies or {});
+        paths = map validateWorkspacePath (lib.attrValues patched);
+      in
+        lib.filter exists paths;
+      packageJsonRelPaths =
+        ["package.json"]
+        ++ map (pkg: "${pkg}/package.json") (lib.filter (pkg: exists "${pkg}/package.json") workspacePackages);
+      localFileDepPaths = let
+        depSections = pkgJson:
+          (pkgJson.dependencies or {}) // (pkgJson.devDependencies or {}) // (pkgJson.optionalDependencies or {});
+        specToPath = value:
+          if builtins.isString value && lib.hasPrefix "file:" value
+          then lib.removePrefix "file:" value
+          else if builtins.isString value && lib.hasPrefix "link:" value
+          then lib.removePrefix "link:" value
+          else null;
+      in
+        lib.flatten (map (
+            rel: let
+              paths = lib.filter (v: v != null) (map specToPath (lib.attrValues (depSections (readPackageJson rel))));
+            in
+              map validateWorkspacePath paths
+          )
+          packageJsonRelPaths);
+      relativePaths =
+        lib.filter exists pnpmInstallRootNames
+        ++ packageJsonRelPaths
+        ++ patchPaths
+        ++ lib.filter exists localFileDepPaths;
+      merged = lib.fileset.unions (
+        map (rel: lib.fileset.maybeMissing (pathUnder rel)) relativePaths
+        ++ [extraFileset]
+      );
+    in
+      lib.fileset.toSource {
+        root = projectRoot;
+        fileset = merged;
+      };
+
     findNodeModulesBin = pathVar: storePath: ''
       ${pathVar}="${storePath}/node_modules/.bin"
     '';
