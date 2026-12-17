@@ -86,13 +86,11 @@ in
       "tauceti_worker.security_audit"
     ];
     postInstallCheck = ''
-          runHook preInstallCheck
-          ${pythonPkgs.python}/bin/python -c "
+            ${pythonPkgs.python}/bin/python -c "
       import anthropic
       v = tuple(int(x) for x in anthropic.__version__.split('.')[:2])
       assert v >= (2, 12), anthropic.__version__
       "
-          runHook postInstallCheck
     '';
     doInstallCheck = true;
 
