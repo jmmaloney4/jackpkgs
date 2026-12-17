@@ -503,7 +503,7 @@ back.
     - `enable` (bool, default `false`) -- top-level option
     - `pnpmDepsHash` (string, required when enabled) - FOD hash for `fetchPnpmDeps` -- top-level option
     - `projectRoot` (path, default `config.jackpkgs.projectRoot or inputs.self.outPath`) -- top-level option
-    - `pnpmInstallExtraFileset` (`types.raw`, a `lib.fileset` value; default `null`, which adds nothing) -- extra files merged into the narrowed install source. Set it when pnpm reads other repository files during install, such as lifecycle scripts or a pnpmfile that imports local modules -- top-level option
+    - `pnpmInstallExtraFileset` (`types.raw`, a `lib.fileset` value; default `null`, which adds nothing) - extra files merged into the narrowed install source. Set it when pnpm reads other repository files during install, such as lifecycle scripts or a pnpmfile that imports local modules -- top-level option
     - `package` (package, default `config.jackpkgs.pkgs.nodejs_24`) - Node.js derivation -- per-system option
     - `pnpmPackage` (package, default `config.jackpkgs.pkgs.pnpm_11`) - pnpm derivation -- per-system option
   - pnpm 11 narrows `.npmrc` support to auth and registry settings and uses the newer `allowBuilds` flow for dependency scripts.
