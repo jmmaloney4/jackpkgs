@@ -86,11 +86,7 @@ in
       "tauceti_worker.security_audit"
     ];
     postInstallCheck = ''
-            ${pythonPkgs.python}/bin/python -c "
-      import anthropic
-      v = tuple(int(x) for x in anthropic.__version__.split('.')[:2])
-      assert v >= (2, 12), anthropic.__version__
-      "
+      ${pythonPkgs.python}/bin/python -c 'import anthropic; v=tuple(int(x) for x in anthropic.__version__.split(".")[:2]); assert v >= (2, 12), anthropic.__version__'
     '';
     doInstallCheck = true;
 
