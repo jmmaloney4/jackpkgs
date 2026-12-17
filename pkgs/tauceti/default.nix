@@ -1,6 +1,7 @@
 {
   lib,
   python313Packages,
+  fetchFromGitHub,
   stdenv,
   makeWrapper,
   git,
@@ -30,7 +31,7 @@ let
   pythonPkgs = python313Packages.overrideScope (_final: prev: {
     anthropic = prev.anthropic.overridePythonAttrs (_old: {
       version = "2.22.0";
-      src = prev.fetchFromGitHub {
+      src = fetchFromGitHub {
         owner = "anthropics";
         repo = "anthropic-sdk-python";
         tag = "v2.22.0";
