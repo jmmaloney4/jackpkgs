@@ -491,6 +491,7 @@ back.
 - nodejs (`modules/flake-parts/nodejs.nix`) — included by `flakeModules.default` only; no named `flakeModules.nodejs`
 
   - Builds `node_modules` using `fetchPnpmDeps` + `pnpmConfigHook` and exposes `jackpkgs.outputs.nodeModules`.
+    - `fetchPnpmDeps` and the `node_modules` derivation build from a narrowed source, not the whole `projectRoot` (`jackpkgsLib.nodejs.mkPnpmInstallSource`, `lib.fileset`). It holds only the files pnpm reads to install: the root `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml` (or `.yml`), `.npmrc`, any pnpmfile (`pnpmfile.cjs`, `.pnpmfile.cjs`, `pnpmfile.js`, `.pnpmfile.js`), every workspace `package.json`, the paths in `pnpm.patchedDependencies` or the workspace file's `patchedDependencies`, and local `file:` / `link:` dependency targets. Editing other files no longer rebuilds `pnpm-deps` or `node_modules`; if pnpm reads more during install, add it with `pnpmInstallExtraFileset`.
   - Provides a Node.js devShell fragment: `jackpkgs.outputs.nodejsDevShell` with `pnpm` CLI.
   - When `package.json` pins pnpm via `packageManager`, the `pnpm-version-pin` check fails unless the pin equals the devshell's pnpm (`jackpkgs.nodejs.pnpmPackage`). For pnpm 12, set `pnpmPackage = pkgs.pnpm_12` and pin its version. The devshell exports `pnpm_config_pm_on_fail=ignore`, so pnpm never switches to a downloaded binary, which cannot run on NixOS.
   - The devshell's `jackpkgs-node-install` makes a real, writable `node_modules` in a fresh checkout or worktree. It installs offline from the pinned deps while `pnpm-lock.yaml` still matches them, and online otherwise. Shell entry prints a one-line hint when `node_modules` is missing.
@@ -502,6 +503,7 @@ back.
     - `enable` (bool, default `false`) -- top-level option
     - `pnpmDepsHash` (string, required when enabled) - FOD hash for `fetchPnpmDeps` -- top-level option
     - `projectRoot` (path, default `config.jackpkgs.projectRoot or inputs.self.outPath`) -- top-level option
+    - `pnpmInstallExtraFileset` (`types.raw`, a `lib.fileset` value; default `null`, which adds nothing) -- extra files merged into the narrowed install source. Set it when pnpm reads other repository files during install, such as lifecycle scripts or a pnpmfile that imports local modules -- top-level option
     - `package` (package, default `config.jackpkgs.pkgs.nodejs_24`) - Node.js derivation -- per-system option
     - `pnpmPackage` (package, default `config.jackpkgs.pkgs.pnpm_11`) - pnpm derivation -- per-system option
   - pnpm 11 narrows `.npmrc` support to auth and registry settings and uses the newer `allowBuilds` flow for dependency scripts.
