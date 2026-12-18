@@ -29,7 +29,7 @@ in {
       name = "jackpkgs-numpydoc-run-hook";
       runtimeInputs = [pythonEnv];
       text = ''
-        export PYTHONPATH="${pythonEnv}/lib/python${pythonVersion}/site-packages\''${PYTHONPATH:+:$PYTHONPATH}"
+          export PYTHONPATH="${pythonEnv}/lib/python${pythonVersion}/site-packages"
         export JACKPKGS_NUMPYDOC_IGNORE='${ignoreJson}'
         exec ${pythonEnv}/bin/python ${runnerPy} "$@"
       '';
