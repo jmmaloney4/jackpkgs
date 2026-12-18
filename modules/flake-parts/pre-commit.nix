@@ -124,8 +124,8 @@ in {
               default = config.jackpkgs.pre-commit.python.ty.environment;
               defaultText = "config.jackpkgs.pre-commit.python.ty.environment";
               description = ''
-                Python package (or environment) that provides
-                `python -m numpydoc.hooks.validate_docstrings`.
+                Python package (or environment) that provides `numpydoc` for
+                the `jackpkgs-numpydoc-run-hook` pre-commit entry.
               '';
             };
           };
@@ -401,6 +401,8 @@ in {
         jackpkgsLibFull =
           jackpkgsLib // (import ../../lib {inherit pkgs;});
 
+        numpydocRunHookLib = import ../../lib/numpydoc-run-hook.nix {inherit pkgs lib;};
+
         escapeExtraArgs = args:
           lib.optionalString (args != []) " ${lib.escapeShellArgs args}";
 
@@ -633,6 +635,11 @@ in {
           if tyEnv == config.jackpkgs.pkgs.python3
           then config.jackpkgs.pkgs.ruff
           else tyEnv;
+
+        numpydocRunHook = numpydocRunHookLib.makeNumpydocRunHook {
+          pythonEnv = sysCfg.python.numpydoc.package;
+          ignore = checksCfg.python.numpydoc.ignore or [];
+        };
       in {
         jackpkgs.pre-commit.python.ty.environment = lib.mkDefault preCommitTyEnvironmentDefault;
         jackpkgs.pre-commit.python.ruff.package = lib.mkDefault preCommitRuffPackageDefault;
@@ -714,10 +721,8 @@ in {
 
           settings.hooks.numpydoc = {
             enable = checksCfg.python.numpydoc.enable;
-            package = sysCfg.python.numpydoc.package;
-            entry = let
-              pythonExe = lib.getExe' sysCfg.python.numpydoc.package "python";
-            in "${pythonExe} -m numpydoc.hooks.validate_docstrings${escapeExtraArgs checksCfg.python.numpydoc.extraArgs} .";
+            package = numpydocRunHook;
+            entry = lib.getExe numpydocRunHook;
             files = "\\.py$";
             excludes = defaultExcludes.preCommit;
           };

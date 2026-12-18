@@ -264,26 +264,19 @@ in {
     expected = true;
   };
 
-  testNumpydocExtraArgsAppearInEntry = let
+  testNumpydocRunHookEntry = let
     hooks = getHooks [
       (mkConfigModule {
         topConfig.jackpkgs.checks.python.numpydoc = {
           enable = true;
-          extraArgs = ["--checks" "all" "--exclude" "GL08"];
+          ignore = ["GL08"];
         };
       })
     ];
   in {
     expr =
-      hasInfixAll [
-        "python -m numpydoc.hooks.validate_docstrings"
-        "--checks"
-        "all"
-        "--exclude"
-        "GL08"
-        " ."
-      ]
-      hooks.numpydoc.entry;
+      lib.hasInfix "jackpkgs-numpydoc-run-hook" hooks.numpydoc.entry
+      && !lib.hasInfix "python -m numpydoc.hooks.validate_docstrings" hooks.numpydoc.entry;
     expected = true;
   };
 

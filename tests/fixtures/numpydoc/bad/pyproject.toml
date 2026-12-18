@@ -1,0 +1,2 @@
+[tool.numpydoc_validation]
+checks = ["all"]

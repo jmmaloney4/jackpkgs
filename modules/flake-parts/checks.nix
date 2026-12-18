@@ -251,8 +251,26 @@ in {
           extraArgs = mkOption {
             type = types.listOf types.str;
             default = [];
-            description = "Extra arguments to pass to numpydoc.hooks.validate_docstrings";
-            example = ["--checks" "all"];
+            description = ''
+              Deprecated. `numpydoc.hooks.validate_docstrings.run_hook` accepts no
+              CLI flags. Use `[tool.numpydoc_validation]` in `pyproject.toml`
+              (or `setup.cfg`) and `jackpkgs.checks.python.numpydoc.ignore`
+              instead. The empty list `[]` is accepted silently; any other value
+              fails evaluation.
+            '';
+            example = [];
+          };
+
+          ignore = mkOption {
+            type = types.listOf types.str;
+            default = [];
+            description = ''
+              Numpydoc validation check codes to ignore, passed to
+              `run_hook(..., ignore=...)`. Checks, exclusions, and other
+              overrides belong in `[tool.numpydoc_validation]` in
+              `pyproject.toml` or `setup.cfg`.
+            '';
+            example = ["GL08"];
           };
         };
       };
@@ -659,6 +677,8 @@ in {
       jackpkgsLibFull =
         jackpkgsLib // (import ../../lib {inherit pkgs;});
 
+      numpydocRunHookLib = import ../../lib/numpydoc-run-hook.nix {inherit pkgs lib;};
+
       # Use the shared mkFromYAML from jackpkgsLibFull (with JSON-sidecar
       # optimisation enabled: if a .json file exists beside the .yaml/.yml it
       # is read directly, avoiding an IFD build for each evaluation).
@@ -811,6 +831,18 @@ in {
         then throw "jackpkgs: `jackpkgs.checks.python.mypy.tyPackage` was renamed to `jackpkgs.checks.python.ty.package` in ADR 046. Move your ty binary package there."
         else null;
 
+      numpydocExtraArgsError =
+        if cfg.python.numpydoc.extraArgs != []
+        then
+          throw ''
+            jackpkgs: `jackpkgs.checks.python.numpydoc.extraArgs` is no longer supported.
+            `numpydoc.hooks.validate_docstrings.run_hook` takes no CLI arguments.
+            Move check selection and exclusions to `[tool.numpydoc_validation]` in
+            `pyproject.toml` (or `setup.cfg`), and per-code ignores to
+            `jackpkgs.checks.python.numpydoc.ignore`.
+          ''
+        else null;
+
       # ============================================================
       # TypeScript Workspace Discovery
       # ============================================================
@@ -864,6 +896,11 @@ in {
           then psCheckEnvs.environment
           else jackpkgsOutputs.pythonEnvironments.dev
             or (lib.warn "jackpkgs: the 'numpydoc' Python check is resolving its environment via the legacy fallback chain. Set `jackpkgs.checks.python.environment` or `checks.python.numpydoc.environment`." legacyEnvForChecks);
+
+        numpydocRunHook = numpydocRunHookLib.makeNumpydocRunHook {
+          pythonEnv = numpydocEnv;
+          ignore = cfg.python.numpydoc.ignore;
+        };
 
         # ty binary (distinct from tyEnv, the `--python` resolution target).
         tyBin =
@@ -1036,7 +1073,7 @@ in {
                 if cfg.python.numpydoc.src != null
                 then cfg.python.numpydoc.src
                 else pythonCfg.workspaceRoot;
-              nativeBuildInputs = [numpydocEnv];
+              nativeBuildInputs = [numpydocRunHook];
               setupCommands = ''
                 ${mkToolGuard {
                   env = numpydocEnv;
@@ -1044,11 +1081,10 @@ in {
                   checkName = "numpydoc";
                   hint = "The resolved env must provide a python that can import numpydoc; set `checks.python.numpydoc.environment` to an env that includes numpydoc.";
                 }}
-                export PYTHONPATH="${numpydocEnv}/lib/python${pythonVersionOf numpydocEnv}/site-packages"
               '';
               checkCommands = ''
                 echo "Running numpydoc (workspace root)..."
-                python -m numpydoc.hooks.validate_docstrings ${lib.escapeShellArgs cfg.python.numpydoc.extraArgs} .
+                ${lib.getExe numpydocRunHook} --walk
               '';
             };
           }
@@ -1292,15 +1328,15 @@ in {
       # `builtins.seq mypyRemovalError` forces the ADR 046 tombstone guard so a
       # stale `checks.python.mypy.typeChecker`/`tyPackage` fails eval whenever
       # this perSystem config is evaluated (e.g. `nix flake check`).
-      builtins.seq mypyRemovalError
-      # Merge all checks into the checks attribute
-      (lib.mkMerge [
-        {checks = pythonChecks;}
-        {checks = typescriptChecks;}
-        {checks = vitestChecks;}
-        {checks = biomeChecks;}
-        {checks = beancountChecks;}
-        {checks = shellChecks;}
-      ]);
+      builtins.seq mypyRemovalError (
+        builtins.seq numpydocExtraArgsError (lib.mkMerge [
+          {checks = pythonChecks;}
+          {checks = typescriptChecks;}
+          {checks = vitestChecks;}
+          {checks = biomeChecks;}
+          {checks = beancountChecks;}
+          {checks = shellChecks;}
+        ])
+      );
   };
 }
