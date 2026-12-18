@@ -848,6 +848,9 @@
           // lib.mapAttrs' (name: drv: lib.nameValuePair "logcli-wrapper-${name}" drv) (
             import ./tests/logcli-wrapper.nix {inherit pkgs;}
           )
+          // lib.mapAttrs' (name: drv: lib.nameValuePair "numpydoc-run-hook-${name}" drv) (
+            import ./tests/numpydoc-run-hook.nix {inherit pkgs;}
+          )
           // lib.mapAttrs' (name: drv: lib.nameValuePair "author-gate-${name}" drv) (
             import ./tests/author-gate.nix {
               inherit pkgs;

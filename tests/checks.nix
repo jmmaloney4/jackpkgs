@@ -487,24 +487,30 @@ in {
         pythonEnable = true;
         extraConfig.jackpkgs.checks.python.numpydoc = {
           enable = true;
-          extraArgs = ["--checks" "all" "--exclude" "GL08"];
+          ignore = ["GL08"];
         };
       };
     };
     script = getBuildCommand checks.numpydoc;
   in {
-    expr =
-      hasInfixAll [
-        "PYTHONPATH="
-        "python -m numpydoc.hooks.validate_docstrings"
-        "--checks"
-        "all"
-        "--exclude"
-        "GL08"
-        " ."
-      ]
-      script;
+    expr = hasInfixAll ["jackpkgs-numpydoc-run-hook" "--walk"] script;
     expected = true;
+  };
+
+  testPythonNumpydocExtraArgsThrows = {
+    expr =
+      (builtins.tryEval (
+        mkChecks {
+          configModule = mkConfigModule {
+            pythonEnable = true;
+            extraConfig.jackpkgs.checks.python.numpydoc = {
+              enable = true;
+              extraArgs = ["--checks" "all"];
+            };
+          };
+        }
+      )).success;
+    expected = false;
   };
 
   testPythonNumpydocRootInvocation = let
@@ -517,7 +523,7 @@ in {
     script = getBuildCommand checks.numpydoc;
   in {
     expr =
-      hasInfixAll ["Running numpydoc (workspace root)..." ''cd "$src"'' "python -m numpydoc.hooks.validate_docstrings"] script
+      hasInfixAll ["Running numpydoc (workspace root)..." ''cd "$src"'' "jackpkgs-numpydoc-run-hook" "--walk"] script
       && !lib.hasInfix "/packages/" script;
     expected = true;
   };
