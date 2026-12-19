@@ -10,3 +10,6 @@ diff --git a/src/formats/sskr.rs b/src/formats/sskr.rs
          test_format(&SSKRFormatKey::Envelope, true);
          test_format(&SSKRFormatKey::Btw, false);
          test_format(&SSKRFormatKey::Btwm, false);
+         test_format(&SSKRFormatKey::Btwu, false);
+         test_format(&SSKRFormatKey::Ur, false);
+     }
