@@ -2,7 +2,6 @@
   lib,
   rustPlatform,
   fetchCrate,
-  stdenv,
 }:
 rustPlatform.buildRustPackage rec {
   pname = "seedtool-cli";
@@ -14,6 +13,12 @@ rustPlatform.buildRustPackage rec {
   };
 
   cargoHash = "sha256-AGU8eSyDBqu8hV9BbF4HxHLK+QSc/fbLVxiPsGcSmmc=";
+
+  patches = [
+    # formats::sskr::tests::test_formats never calls register_tags(); parallel cargo
+    # test threads only pass when another test registers CBOR tags first (jackpkgs#492).
+    ./0001-sskr-test-formats-register-tags.patch
+  ];
 
   meta = with lib; {
     description = "Gordian seed tool for creating and managing seeds, mnemonics, and SSKR shares";
