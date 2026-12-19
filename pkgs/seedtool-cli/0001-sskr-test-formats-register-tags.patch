@@ -1,0 +1,12 @@
+diff --git a/src/formats/sskr.rs b/src/formats/sskr.rs
+--- a/src/formats/sskr.rs
++++ b/src/formats/sskr.rs
+@@ -293,6 +293,8 @@ mod tests {
+
+     #[test]
+     fn test_formats() {
++        bc_envelope::register_tags();
++
+         test_format(&SSKRFormatKey::Envelope, true);
+         test_format(&SSKRFormatKey::Btw, false);
+         test_format(&SSKRFormatKey::Btwm, false);
