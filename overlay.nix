@@ -61,9 +61,6 @@ else let
       inherit (nvfetcherSources.pirateface) src version;
     };
     seedtool-cli = super.callPackage ./pkgs/seedtool-cli {};
-    spooktacular = super.callPackage ./pkgs/spooktacular {
-      inherit (nvfetcherSources.spooktacular) src date;
-    };
     tauceti = super.callPackage ./pkgs/tauceti {
       inherit (nvfetcherSources.tauceti) src date;
       inherit (allPackages) tauceti-review tauceti-progress tauceti-tools;

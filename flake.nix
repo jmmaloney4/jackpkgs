@@ -200,9 +200,6 @@
           # our pinned input (HEAD) ships skopeo-1.22.2 without that patch.
           # Consumed by sector7's image-push scripts to read/push nix images.
           skopeo-nix2container = inputs.nix2container.packages.${system}.skopeo-nix2container;
-          spooktacular = pkgs.callPackage ./pkgs/spooktacular {
-            inherit (nvfetcherSources.spooktacular) src date;
-          };
           tauceti = pkgs.callPackage ./pkgs/tauceti {
             inherit (nvfetcherSources.tauceti) src date;
             inherit (allPackages) tauceti-review tauceti-progress tauceti-tools;
