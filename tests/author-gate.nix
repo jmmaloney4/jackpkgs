@@ -1,4 +1,4 @@
-# Script-behaviour tests for author-gate. Each attribute is a derivation
+# Script-behavior tests for author-gate. Each attribute is a derivation
 # that builds a throwaway git repo in the sandbox and asserts exit codes.
 #
 # These tests *do* see git history because they `git init` inside the

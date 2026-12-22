@@ -245,13 +245,13 @@
         moduleJustfileTests = import ./tests/module-justfiles.nix {
           inherit lib pkgs testHelpers;
         };
-        # Behavioural tests for the Node workspace runtime: these execute the
+        # Behavioral tests for the Node workspace runtime: these execute the
         # generated linking script instead of asserting on its text.
         nodejsRuntimeTests = import ./tests/nodejs-runtime.nix {
           inherit lib pkgs;
         };
 
-        # Behavioural tests for the stale generated git hook cleanup that runs
+        # Behavioral tests for the stale generated git hook cleanup that runs
         # before git-hooks.nix installs (jackpkgs#501).
         staleGitHookTests = import ./tests/stale-git-hooks.nix {
           inherit lib pkgs;
@@ -381,7 +381,7 @@
           };
         };
 
-        # The pnpm fixture checks, parametrised over the pnpm package and its
+        # The pnpm fixture checks, parametrized over the pnpm package and its
         # hash column, so the same assertions run against pnpm 11 (the default,
         # `fixture-tests`) and pnpm 12 (`fixture-tests-pnpm12`, opt-in readiness).
         mkPnpmFixtureChecks = {
@@ -412,7 +412,7 @@
               mkdir -p pkgs/stale pkgs/mine elsewhere
               ln -s /nix/store/00000000000000000000000000000000-node_modules/pkgs/stale/node_modules pkgs/stale/node_modules
               ln -s ../../elsewhere pkgs/mine/node_modules
-              # Cache neighbours: an idle store is evicted, a recently used one
+              # Cache neighbors: an idle store is evicted, a recently used one
               # (possibly in use by another checkout) is kept.
               mkdir -p "$XDG_CACHE_HOME/jackpkgs/pnpm-store/old-deps" "$XDG_CACHE_HOME/jackpkgs/pnpm-store/recent-deps"
               touch -d '30 days ago' "$XDG_CACHE_HOME/jackpkgs/pnpm-store/old-deps/.jackpkgs-complete"
@@ -671,7 +671,7 @@
         });
 
         # Combined set of fixture-style tests (justfile parser validation, module
-        # recipe patterns, Node workspace runtime behaviour, and pnpm integration
+        # recipe patterns, Node workspace runtime behavior, and pnpm integration
         # fixtures). Each value is a derivation;
         # the keys preserve the old check names for debugging via `passthru`.
         fixtureTests =
@@ -726,7 +726,7 @@
 
         nix-unit = let
           # Provide nix-unit with our flake inputs so it never needs network access.
-          # Convert flake inputs to their realised store paths where possible.
+          # Convert flake inputs to their realized store paths where possible.
           # The option type is `absolute path`, and nix rejects a bare store
           # path override of a single-file `flake = false` input (the
           # determinate-nixd-* binaries: "not a flake (because it's not a
@@ -893,7 +893,7 @@
             fixture-tests = fixtureTestsCheck;
             fixture-tests-pnpm12 = fixtureTestsPnpm12Check;
           }
-          # ADR script-behaviour tests stay as individual checks.
+          # ADR script-behavior tests stay as individual checks.
           // lib.mapAttrs' (name: drv: lib.nameValuePair "adr-${name}" drv) (
             import ./tests/adr.nix {
               inherit pkgs;
@@ -918,7 +918,7 @@
               git-bot-identity = allPackages.git-bot-identity;
             }
           )
-          # mdformat `$`-escaping behaviour, pinned because MyST dollarmath
+          # mdformat `$`-escaping behavior, pinned because MyST dollarmath
           # downstream depends on it and nothing else covers it (#361).
           // lib.mapAttrs' (name: drv: lib.nameValuePair "mdformat-${name}" drv) (
             import ./tests/mdformat-escaping.nix {
@@ -949,7 +949,7 @@
           # Individual rather than aggregated so a Lean failure is legible
           # without building Lean to read it.
           // lib.mapAttrs' (name: drv: lib.nameValuePair "lean-project-${name}" drv) leanProjectTests
-          # Behaviour of the FOD canonicaliser on a synthetic tree (ADR-052).
+          # Behavior of the FOD canonicalizer on a synthetic tree (ADR-052).
           // lib.mapAttrs' (name: drv: lib.nameValuePair "lean-${name}" drv) (
             import ./tests/lean-prune.nix {inherit lib pkgs;}
           )
@@ -962,14 +962,14 @@
             }
           )
           # The shared NixOS module set instantiated with every module enabled
-          # (ADR-051, garden#2074 Part B PR 2); value-level behaviour is the
+          # (ADR-051, garden#2074 Part B PR 2); value-level behavior is the
           # `nixos-modules` nix-unit suite.
           // lib.mapAttrs' (name: drv: lib.nameValuePair "nixos-modules-${name}" drv) (
             import ./tests/nixos-modules-instantiate.nix {
               inherit inputs lib pkgs;
             }
           )
-          # Behavioural test of the cache-target-pruner script's deletion-path
+          # Behavioral test of the cache-target-pruner script's deletion-path
           # refusals (indeterminate recency, wrong filesystem).
           // {
             cache-target-pruner-script = import ./tests/cache-target-pruner-script.nix {
@@ -982,7 +982,7 @@
             };
           }
           # The Home Manager module set instantiated with every module enabled
-          # (ADR-051, garden#2074 Part B PR 3); value-level behaviour is the
+          # (ADR-051, garden#2074 Part B PR 3); value-level behavior is the
           # `home-modules` nix-unit suite.
           // lib.mapAttrs' (name: drv: lib.nameValuePair "home-modules-${name}" drv) (
             import ./tests/home-modules-instantiate.nix {

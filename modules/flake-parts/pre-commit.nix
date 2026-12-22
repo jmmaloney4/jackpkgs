@@ -441,7 +441,7 @@ in {
 
         # YAML parser for pnpm-workspace.yaml.
         # Uses the shared mkFromYAML from jackpkgsLib with the JSON-sidecar
-        # optimisation enabled, matching checks.nix behaviour.  Previously
+        # optimization enabled, matching checks.nix behavior.  Previously
         # pre-commit.nix always invoked yq-go IFD, which was slower and
         # silently diverged from the CI path.
         preCommitFromYAML = jackpkgsLibFull.mkFromYAML {jsonSidecar = true;};

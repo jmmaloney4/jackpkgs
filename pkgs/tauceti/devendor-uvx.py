@@ -13,7 +13,7 @@ worker fetching from the network again -- which is the one failure mode that wou
 from the outside, since the worker would still work.
 
 The review engine is no longer launched through ``uvx``; upstream routes it through
-``review_runtime.resolve()`` and honours ``$TAUCETI_REVIEW_ENGINE_DIR``. The Nix package sets that
+``review_runtime.resolve()`` and honors ``$TAUCETI_REVIEW_ENGINE_DIR``. The Nix package sets that
 default in ``postFixup`` (see ``default.nix``). This script still asserts the hook exists and that
 no ``uvx`` review-engine fetch crept back into ``tauceti_worker/``.
 

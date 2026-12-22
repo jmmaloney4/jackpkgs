@@ -49,7 +49,7 @@ IFS=$'\001' read -r model dir remaining rl5h rl7d cache_ratio effort wt_name pr_
 # interprets. Strip C0 controls and DEL (ESC, newline, BEL, ...) so a value
 # cannot inject its own escape sequences or terminate the OSC 8 hyperlink, and
 # double any backslash so `%b` does not expand a literal "\033" typed into a
-# name. The intentional colour escapes are added after this, by the script.
+# name. The intentional color escapes are added after this, by the script.
 sanitize_display() {
   local v
   v=$(printf '%s' "$1" | tr -d '\001-\037\177')

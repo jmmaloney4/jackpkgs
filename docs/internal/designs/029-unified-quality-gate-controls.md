@@ -253,7 +253,7 @@ Changing the default from `jackpkgs.pulumi.enable` to `jackpkgs.nodejs.enable`
 means a project with `jackpkgs.pulumi.enable = true` and
 `jackpkgs.nodejs.enable = false` silently loses tsc checks.
 
-- **Mitigation:** This is the correct behaviour — such a project has no Node.js
+- **Mitigation:** This is the correct behavior — such a project has no Node.js
   in scope and cannot have working tsc checks anyway. The change is a bug fix,
   not a regression.
 

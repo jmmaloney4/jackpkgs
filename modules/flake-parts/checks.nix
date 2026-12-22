@@ -66,7 +66,7 @@ in {
               A narrower tree (for example `lib.fileset.toSource`) lets the
               check re-run only when files it reads change. It must contain
               everything the tool reads: sources, the tool's config files, and
-              any ignore files it honours. A file missing from it is a file the
+              any ignore files it honors. A file missing from it is a file the
               check never sees, so pair a narrowed `src` with a check that
               compares it against what the tool itself enumerates.
             '';
@@ -98,7 +98,7 @@ in {
               A narrower tree (for example `lib.fileset.toSource`) lets the
               check re-run only when files it reads change. It must contain
               everything the tool reads: sources, the tool's config files, and
-              any ignore files it honours. A file missing from it is a file the
+              any ignore files it honors. A file missing from it is a file the
               check never sees, so pair a narrowed `src` with a check that
               compares it against what the tool itself enumerates.
             '';
@@ -153,7 +153,7 @@ in {
               A narrower tree (for example `lib.fileset.toSource`) lets the
               check re-run only when files it reads change. It must contain
               everything the tool reads: sources, the tool's config files, and
-              any ignore files it honours. A file missing from it is a file the
+              any ignore files it honors. A file missing from it is a file the
               check never sees, so pair a narrowed `src` with a check that
               compares it against what the tool itself enumerates.
             '';
@@ -242,7 +242,7 @@ in {
               A narrower tree (for example `lib.fileset.toSource`) lets the
               check re-run only when files it reads change. It must contain
               everything the tool reads: sources, the tool's config files, and
-              any ignore files it honours. A file missing from it is a file the
+              any ignore files it honors. A file missing from it is a file the
               check never sees, so pair a narrowed `src` with a check that
               compares it against what the tool itself enumerates.
             '';
@@ -680,7 +680,7 @@ in {
       numpydocRunHookLib = import ../../lib/numpydoc-run-hook.nix {inherit pkgs lib;};
 
       # Use the shared mkFromYAML from jackpkgsLibFull (with JSON-sidecar
-      # optimisation enabled: if a .json file exists beside the .yaml/.yml it
+      # optimization enabled: if a .json file exists beside the .yaml/.yml it
       # is read directly, avoiding an IFD build for each evaluation).
       fromYAML =
         if cfg.fromYAML != null

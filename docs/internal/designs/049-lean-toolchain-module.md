@@ -41,7 +41,7 @@ Measured 2026-09-14:
 
 Four projects, four toolchains, zero overlap. Lean projects track head closely
 and TauCeti tracks *release candidates*. Any design premised on "build Mathlib
-once and share it across projects" is optimising a case that does not occur in
+once and share it across projects" is optimizing a case that does not occur in
 practice. Sharing should therefore be a free side effect when revisions happen
 to coincide, never a mechanism callers must operate.
 
@@ -287,7 +287,7 @@ derived from files the checkout already commits.
   regenerate.
 - Each environment instantiates its own nixpkgs, so eval cost scales with the
   number of distinct toolchains in a flake — not with the number of projects,
-  but memoising on the tag is an available optimisation if it ever bites.
+  but memoizing on the tag is an available optimization if it ever bites.
 - Two dependency-acquisition regimes to maintain instead of one. This reflects a
   real asymmetry in the ecosystem (Constraint 6) rather than a design choice.
 
@@ -340,7 +340,7 @@ jackpkgs declares environments (`lean4-33-1`, `tauceti-4-34-rc2`) as
 - Cons: a name is a second source of truth that can silently disagree with the
   checkout's actual `lean-toolchain`; every new project needs a registry edit.
 - Why not chosen: the measured pins show essentially no sharing, so the registry
-  would be ceremony around an optimisation that does not fire. Content-addressed
+  would be ceremony around an optimization that does not fire. Content-addressed
   sharing via Nix gets the same benefit when it does fire, with no names to keep
   in sync.
 
@@ -405,7 +405,7 @@ deferred until garden#1997 — *is verso-blueprint the project model?* — close
 Verso remains usable as an ordinary lake dependency in the devShell, and the
 lattice map (garden#1988) records verso-blueprint as single-author and
 per-commit unstable, pinned by SHA not version string. **attic seeding on
-itachi** is dropped: its justification was amortising a multi-hour source build,
+itachi** is dropped: its justification was amortizing a multi-hour source build,
 and Decision 5 removed that cost.
 
 ## Related

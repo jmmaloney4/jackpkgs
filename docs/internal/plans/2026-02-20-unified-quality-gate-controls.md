@@ -246,7 +246,7 @@ Delete:
 
 ### 3c. Add `typescript.tsc.enable` default tests
 
-Add two tests that confirm the new default behaviour for `typescript.tsc.enable`:
+Add two tests that confirm the new default behavior for `typescript.tsc.enable`:
 
 ```nix
 # tsc check absent when nodejs disabled (default)
@@ -432,7 +432,7 @@ ______________________________________________________________________
 
 ## Rollback
 
-If the R1 scope risk materialises and the fallback via `_module.args` is also
+If the R1 scope risk materializes and the fallback via `_module.args` is also
 infeasible, the minimal rollback is to revert only `pre-commit.nix` and restore
 the removed `enable`/`extraArgs` options, while keeping the `checks.nix`
 cleanup (removal of `mirrorPreCommit` and `typescript.enable`) in place.

@@ -80,7 +80,7 @@
   #     bump legitimately needs one, the build failure is the prompt to
   #     re-audit and amend the list deliberately.
   #
-  #     Best-effort defence in depth, NOT a hard invariant -- do not read it
+  #     Best-effort defense in depth, NOT a hard invariant -- do not read it
   #     as one. It is a substring denylist over shell source, so it does not
   #     defend against obfuscation (`$'\x63url'`, variable-assembled command
   #     names, a payload fetched by something on the list's blind side), it
