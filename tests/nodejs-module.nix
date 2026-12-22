@@ -241,10 +241,11 @@ in {
             _module.check = false;
             jackpkgs.nodejs = {
               enable = true;
-              pnpmPackage = pinnedPnpm;
               pnpmDepsHash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
               projectRoot = ./fixtures/nodejs-pnpm-pin;
             };
+            # pnpmPackage is a per-system option.
+            perSystem = {jackpkgs.nodejs.pnpmPackage = pinnedPnpm;};
           }
         ];
       }).config.perSystem
