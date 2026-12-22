@@ -13,22 +13,22 @@
 # upstream requires swift-tools-version: 6.0 and nixpkgs ships 5.10.1.
 # See garden ADR 059 for the full packaging context.
 #
-# Strategy: fixed-output derivation because macOS Nix build isolation
-# prevents Swift PM from writing .build/ artifacts in a normal derivation.
-# Dependencies are pre-fetched via swiftpm-deps.nix so no git clone happens
-# at build time.  The FOD hash is impure against the system Swift version
-# -- it will drift whenever hermione's Xcode CLI tools update.
+# Strategy: a normal (input-addressed) derivation that calls the impure
+# /usr/bin/swift; dependencies are pre-fetched via swiftpm-deps.nix. It was a
+# fixed-output derivation before, but Swift output is not reproducible (two
+# builds of the same source hash differently), so no outputHash could hold.
+# Requires a Nix host with the sandbox off (the macOS default). An Xcode CLI
+# tools update does not trigger a rebuild on its own.
 #
 # IMPORTANT: The binary is codesigned with SpookCLI.entitlements from the
 # source tree.  Without the com.apple.security.virtualization entitlement,
 # Virtualization.framework XPC services reject the binary at runtime with
 # "Unable to connect to installation service" (VZErrorDomain 10004).
 #
-# outputHash update workflow:
+# Update workflow:
 #   1. nix run nixpkgs#nvfetcher (updates _sources/)
 #   2. If deps changed: regenerate swiftpm-deps.nix (see update-deps.sh)
-#   3. nix build .#spooktacular 2>&1 | grep "got:"
-#   4. Replace outputHash below with the "got:" value
+#   3. nix build .#spooktacular
 let
   swiftpmDeps = import ./swiftpm-deps.nix {inherit fetchgit;};
 in
@@ -37,10 +37,6 @@ in
     version = "0-unstable-${date}";
 
     inherit src;
-
-    outputHashAlgo = "sha256";
-    outputHashMode = "recursive";
-    outputHash = "sha256-WCvrJOvyKx0c1VveDPscl2Tm+Oz1C6d9DoJuP/8OiRA=";
 
     nativeBuildInputs = [git];
 
