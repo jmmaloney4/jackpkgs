@@ -379,10 +379,10 @@
           };
           # pnpm_12_pinned (pkgs/pnpm/12.json, currently 12.24.0).
           pnpm12Pinned = {
-            simple = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
-            workspace-basic = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+            simple = "sha256-n4e7Zxkp2N6iOT7+nIbZiOnuL8UBt1mt0sN/4oBu9O0=";
+            workspace-basic = "sha256-UX0IW2dJLNs0KFYhuldB1ITAcBjYK7PVTfSPgZMn1YM=";
             workspace-glob = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
-            vitest = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+            vitest = "sha256-mDEMQg2eIUWXQMo2V0DDygxRPCo4DtrjdHLY9MtAi08=";
           };
           pnpm11 = {
             simple = "sha256-cnrJCL+ZkGR2kcjSzFdOwmUExhX2F/JDtLzG/NwAiH4=";
