@@ -292,7 +292,7 @@
           nodejs-slim = pkgs.nodejs-slim_latest;
         };
 
-        mkPnpmFixtureCheck = {
+        mkPnpmFixtureCheckWith = safePnpm: {
           name,
           src,
           depsHash,
@@ -355,14 +355,47 @@
         # pnpm integration fixtures. Each is a full build (pnpm install + checkCommand),
         # aggregated into the single `fixture-tests` check below rather than exposed
         # individually.
-        pnpmFixtureChecks = {
+        mkPnpmFixtureCheck = mkPnpmFixtureCheckWith safePnpm;
+
+        # pnpm 12 (Rust build, nixpkgs generic-rust.nix). VARIANT is decided by
+        # measurement, see docs/pnpm-12-readiness.md.
+        pnpm12 = pkgs.pnpm_12;
+
+        # Fixture -> fetchPnpmDeps FOD hash, per pnpm major. The hash is a
+        # function of the pnpm that fetched the store, so each major needs its
+        # own column (measured values: docs/pnpm-12-readiness.md).
+        pnpmDepsHashes = {
+          pnpm12 = {
+            simple = lib.fakeHash;
+            workspace-basic = lib.fakeHash;
+            workspace-glob = lib.fakeHash;
+            vitest = lib.fakeHash;
+          };
+          pnpm11 = {
+            simple = "sha256-cnrJCL+ZkGR2kcjSzFdOwmUExhX2F/JDtLzG/NwAiH4=";
+            workspace-basic = "sha256-B1iBXUev+REvZpPF2djpVc10Wvd4K5r/LdngvN8V29Q=";
+            workspace-glob = "sha256-dIp6CNh1Kn4aqJWku1G/FUdn/u+epzhqlqwnAkB2uW0=";
+            vitest = "sha256-ALh9yqJI0DhGsClMzl8oT7pL+IyU5EdLhDugqQL+S90=";
+          };
+        };
+
+        # The pnpm fixture checks, parametrised over the pnpm package and its
+        # hash column, so the same assertions run against pnpm 11 (the default,
+        # `fixture-tests`) and pnpm 12 (`fixture-tests-pnpm12`, opt-in readiness).
+        mkPnpmFixtureChecks = {
+          pnpm,
+          hashes,
+        }: let
+          safePnpm = pnpm;
+          mkPnpmFixtureCheck = mkPnpmFixtureCheckWith pnpm;
+        in {
           # jackpkgs#467: jackpkgs-node-install makes a real, writable install
           # offline from the pinned deps, clearing a store-link farm first. The
           # sandbox has no network, so a pass proves the offline path.
           pnpm-node-install-offline = mkPnpmFixtureCheck {
             name = "simple-pnpm";
             src = fixtureSimplePnpm;
-            depsHash = "sha256-cnrJCL+ZkGR2kcjSzFdOwmUExhX2F/JDtLzG/NwAiH4=";
+            depsHash = hashes.simple;
             extraAttrs = {
               pname = "integration-node-install-offline";
               dontPnpmConfigure = true;
@@ -422,7 +455,7 @@
           pnpm-simple-builds = mkPnpmFixtureCheck {
             name = "simple-pnpm";
             src = fixtureSimplePnpm;
-            depsHash = "sha256-cnrJCL+ZkGR2kcjSzFdOwmUExhX2F/JDtLzG/NwAiH4=";
+            depsHash = hashes.simple;
             checkCommand = ''
               test -d node_modules
               node index.js | grep -qx "pass"
@@ -432,7 +465,7 @@
           pnpm-workspace-basic-postinstall = mkPnpmFixtureCheck {
             name = "workspace-basic";
             src = fixtureWorkspaceBasic;
-            depsHash = "sha256-B1iBXUev+REvZpPF2djpVc10Wvd4K5r/LdngvN8V29Q=";
+            depsHash = hashes.workspace-basic;
             checkCommand = ''
               test -d node_modules
               pnpm run postinstall
@@ -444,7 +477,7 @@
           pnpm-workspace-glob-resolution = mkPnpmFixtureCheck {
             name = "workspace-glob";
             src = fixtureWorkspaceGlob;
-            depsHash = "sha256-dIp6CNh1Kn4aqJWku1G/FUdn/u+epzhqlqwnAkB2uW0=";
+            depsHash = hashes.workspace-glob;
             checkCommand = ''
               test -d node_modules
               node packages/beta/index.js | grep -qx "hello from alpha"
@@ -454,7 +487,7 @@
           pnpm-tsc-check = mkPnpmFixtureCheck {
             name = "tsc-check";
             src = fixtureTscCheck;
-            depsHash = "sha256-B1iBXUev+REvZpPF2djpVc10Wvd4K5r/LdngvN8V29Q=";
+            depsHash = hashes.workspace-basic;
             checkCommand = ''
               test -d node_modules
               node_modules/.bin/tsc --noEmit --lib ES2020,DOM packages/app/index.ts
@@ -464,7 +497,7 @@
           pnpm-vitest-check = mkPnpmFixtureCheck {
             name = "vitest-check";
             src = fixtureVitestCheck;
-            depsHash = "sha256-ALh9yqJI0DhGsClMzl8oT7pL+IyU5EdLhDugqQL+S90=";
+            depsHash = hashes.vitest;
             checkCommand = ''
               test -d node_modules
               node_modules/.bin/vitest run --root packages/lib
@@ -474,7 +507,7 @@
           pnpm-node-modules-output-layout = mkPnpmFixtureCheck {
             name = "node-modules-output-layout";
             src = fixtureWorkspaceBasic;
-            depsHash = "sha256-B1iBXUev+REvZpPF2djpVc10Wvd4K5r/LdngvN8V29Q=";
+            depsHash = hashes.workspace-basic;
             checkCommand = ''
               ${captureNodeModulesCli}/bin/capture-node-modules "$out"
               test -d "$out/node_modules"
@@ -494,7 +527,7 @@
           pnpm-nonhoisted-runtime = mkPnpmFixtureCheck {
             name = "nonhoisted-runtime";
             src = fixtureNonhoistedDep;
-            depsHash = "sha256-cnrJCL+ZkGR2kcjSzFdOwmUExhX2F/JDtLzG/NwAiH4=";
+            depsHash = hashes.simple;
             checkCommand = ''
               test -d node_modules
               node packages/app/index.js | grep -qx "pass"
@@ -506,7 +539,7 @@
           pnpm-nonhoisted-output-layout = mkPnpmFixtureCheck {
             name = "nonhoisted-output-layout";
             src = fixtureNonhoistedDep;
-            depsHash = "sha256-cnrJCL+ZkGR2kcjSzFdOwmUExhX2F/JDtLzG/NwAiH4=";
+            depsHash = hashes.simple;
             checkCommand = ''
               ${captureNodeModulesCli}/bin/capture-node-modules "$out"
 
@@ -538,7 +571,7 @@
           pnpm-ci-node-modules-link = mkPnpmFixtureCheck {
             name = "ci-node-modules-link";
             src = fixtureNonhoistedDep;
-            depsHash = "sha256-cnrJCL+ZkGR2kcjSzFdOwmUExhX2F/JDtLzG/NwAiH4=";
+            depsHash = hashes.simple;
             checkCommand = ''
               ${captureNodeModulesCli}/bin/capture-node-modules "$NIX_BUILD_TOP/captured"
               rm -rf node_modules packages/app/node_modules packages/lib/node_modules
@@ -591,7 +624,7 @@
           pnpm-captured-workspace-runtime = mkPnpmFixtureCheck {
             name = "captured-workspace-runtime";
             src = fixtureNonhoistedDep;
-            depsHash = "sha256-cnrJCL+ZkGR2kcjSzFdOwmUExhX2F/JDtLzG/NwAiH4=";
+            depsHash = hashes.simple;
             checkCommand = ''
               # Capture outside the source tree: nodejs.nix captures into a
               # store path, and a capture directory under $PWD would be seen by
@@ -622,6 +655,19 @@
           };
         };
 
+        pnpmFixtureChecks = mkPnpmFixtureChecks {
+          pnpm = safePnpm;
+          hashes = pnpmDepsHashes.pnpm11;
+        };
+
+        # Readiness coverage for pnpm 12 (jackpkgs#301): the same fixtures with
+        # pnpm_12. NOT the default (changing it changes every consumer's FOD
+        # hash); opt in with `jackpkgs.nodejs.pnpmPackage = pkgs.pnpm_12`.
+        pnpm12FixtureChecks = lib.filterAttrs (n: _: n != "pnpm-ci-node-modules-link-consumer-check") (mkPnpmFixtureChecks {
+          pnpm = pnpm12;
+          hashes = pnpmDepsHashes.pnpm12;
+        });
+
         # Combined set of fixture-style tests (justfile parser validation, module
         # recipe patterns, Node workspace runtime behaviour, and pnpm integration
         # fixtures). Each value is a derivation;
@@ -638,6 +684,12 @@
         # sub-derivations to build; any failure fails the aggregate. Individual tests
         # remain reachable for debugging, e.g.
         #   nix build .#checks.<system>.fixture-tests.justfile-testSingleRecipe
+        fixtureTestsPnpm12Check = pkgs.runCommand "fixture-tests-pnpm12" {passthru = pnpm12FixtureChecks;} ''
+          {
+          ${lib.concatMapStringsSep "\n" (name: "echo '  ok ${name}: ${pnpm12FixtureChecks.${name}}'") (builtins.attrNames pnpm12FixtureChecks)}
+          } > "$out"
+        '';
+
         fixtureTestsCheck = pkgs.runCommand "fixture-tests" {passthru = fixtureTests;} ''
           echo "Aggregated fixture tests (justfile + module + nodejs-runtime + pnpm):"
           ${lib.concatMapStringsSep "\n" (name: "echo '  ✅ ${name}: ${fixtureTests.${name}}'") (builtins.attrNames fixtureTests)}
@@ -837,6 +889,7 @@
         checks =
           {
             fixture-tests = fixtureTestsCheck;
+            fixture-tests-pnpm12 = fixtureTestsPnpm12Check;
           }
           # ADR script-behaviour tests stay as individual checks.
           // lib.mapAttrs' (name: drv: lib.nameValuePair "adr-${name}" drv) (
