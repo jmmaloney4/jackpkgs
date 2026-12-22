@@ -366,10 +366,10 @@
         # own column (measured values: docs/pnpm-12-readiness.md).
         pnpmDepsHashes = {
           pnpm12 = {
-            simple = lib.fakeHash;
-            workspace-basic = lib.fakeHash;
-            workspace-glob = lib.fakeHash;
-            vitest = lib.fakeHash;
+            simple = "sha256-doujgPV0Ntr7oO6vvZp1NAThLY6UbCmlrjQm5hm8sFs=";
+            workspace-basic = "sha256-HeRpWz8GHXBRQFC/UxgZq3dn5dUH7SmgEg1W2zwG+uE=";
+            workspace-glob = "sha256-90OkzjIFr/JnjBBxdpM2sT185Yk+gWlLaxZ+eb64LDQ=";
+            vitest = "sha256-yH7xEN76iS36dAxCIe/tEftpjMNqGU4Bg2PMoyOl/rw=";
           };
           pnpm11 = {
             simple = "sha256-cnrJCL+ZkGR2kcjSzFdOwmUExhX2F/JDtLzG/NwAiH4=";
