@@ -69,7 +69,9 @@ with pkgs.lib; rec {
   in jackpkgsLib.discoverPnpmPackages { inherit workspaceRoot fromYAML; }
   ```
   */
-  mkFromYAML = {jsonSidecar ? true}: yamlFile: let
+  mkFromYAML = {
+    jsonSidecar ? true,
+  }: yamlFile: let
     yamlFileStr = toString yamlFile;
     jsonFile = removeSuffix ".yaml" (removeSuffix ".yml" yamlFileStr) + ".json";
     jsonExists = jsonSidecar && builtins.pathExists jsonFile;

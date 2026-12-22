@@ -133,7 +133,9 @@
 
   # Stable API kept for lib/python-env-selection.nix and any consumer that
   # calls computeSpec directly. includeGroups is bool | [str].
-  computeSpec = {includeGroups ? false}:
+  computeSpec = {
+    includeGroups ? false,
+  }:
     groupSpec.resolveSpec {
       depsDefault = workspace.deps.default;
       depsGroups = workspace.deps.groups;

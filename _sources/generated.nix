@@ -126,18 +126,6 @@
       sha256 = "sha256-PGP/48LEOGcC9v+oIk07SZptEeHLdUKiDfwcQ92GjXc=";
     };
   };
-  spooktacular = {
-    pname = "spooktacular";
-    version = "41036fc7a6bea9ac4d8b50559e40b8bd7ea66095";
-    src = fetchFromGitHub {
-      owner = "Spooky-Labs";
-      repo = "spooktacular";
-      rev = "41036fc7a6bea9ac4d8b50559e40b8bd7ea66095";
-      fetchSubmodules = false;
-      sha256 = "sha256-0+ywbybxvrOuq+bZNCYs/UmyzAnlDuIaCTzXoTUVZig=";
-    };
-    date = "2026-08-02";
-  };
   tauceti = {
     pname = "tauceti";
     version = "eb5bf8da4495e2d8343ea90f9b093b45dff9448f";

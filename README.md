@@ -1181,7 +1181,6 @@ ______________________________________________________________________
 - `mcp-ynab` — FastMCP server for the YNAB API (`pkgs/mcp-ynab`)
 - `seedtool-cli` — Gordian seed tool CLI (`pkgs/seedtool-cli`)
 - `skopeo-nix2container` — skopeo with the `nix:` transport, re-exported from the `nix2container` flake input (flake `packages` only, not `overlays.default`)
-- `spooktacular` — macOS VM manager using Virtualization.framework (`pkgs/spooktacular`; darwin only)
 - `tauceti` — autonomous worker for the Tau Ceti Lean library (`pkgs/tauceti`)
 - `tauceti-progress` — per-roadmap progress reports (`pkgs/tauceti-progress`)
 - `tauceti-review` — Tau Ceti AI PR review (`pkgs/tauceti-review`)
@@ -1200,7 +1199,7 @@ nix build .#tod
 
 ## Overlays
 
-- `overlays.default` (`overlay.nix`) — NUR-style package overlay. It does **not** platform-filter attribute names. Packages: `biome`, `codex-proxy`, `codex-proxy-rs`, `csharpier`, `dbn-cli`, `docfx`, `epub2tts`, `gawkbot`, `gemini-proxy`, `imessage-bridge`, `mcp-ynab`, `seedtool-cli`, `spooktacular`, `tauceti`, `tauceti-progress`, `tauceti-review`, `tauceti-tools`, `tod`. Reserved names `lib` / `overlays` / `modules` are not merged onto `pkgs`. It does **not** export `skopeo-nix2container` or `adr-conflict-check`.
+- `overlays.default` (`overlay.nix`) — NUR-style package overlay. It does **not** platform-filter attribute names. Packages: `biome`, `codex-proxy`, `codex-proxy-rs`, `csharpier`, `dbn-cli`, `docfx`, `epub2tts`, `gawkbot`, `gemini-proxy`, `imessage-bridge`, `mcp-ynab`, `seedtool-cli`, `tauceti`, `tauceti-progress`, `tauceti-review`, `tauceti-tools`, `tod`. Reserved names `lib` / `overlays` / `modules` are not merged onto `pkgs`. It does **not** export `skopeo-nix2container` or `adr-conflict-check`.
 
 ```nix
 {

@@ -442,29 +442,29 @@ in {
             throw
             "jackpkgs.python: projectRoot must be a Nix path or absolute path string; got ${projectRootString}";
         appendToProjectRoot = relPath:
-        # Accept either a path or a relative string; join strings against projectRoot
-        let
-          baseString = builtins.toString projectRoot;
-        in
-          if builtins.isPath relPath
-          then relPath
-          else
-            (
-              # Build an absolute path in string space and convert to a Nix path.
-              # Avoid lib.path.normalise (not available in some lib versions) and
-              # trim duplicate separators conservatively.
-              let
-                sub =
-                  if lib.hasPrefix "/" relPath
-                  then builtins.substring 1 (builtins.stringLength relPath - 1) relPath
-                  else relPath;
-                sep =
-                  if lib.hasSuffix "/" baseString
-                  then ""
-                  else "/";
-              in
-                builtins.toPath (baseString + sep + sub)
-            );
+          # Accept either a path or a relative string; join strings against projectRoot
+          let
+            baseString = builtins.toString projectRoot;
+          in
+            if builtins.isPath relPath
+            then relPath
+            else
+              (
+                # Build an absolute path in string space and convert to a Nix path.
+                # Avoid lib.path.normalise (not available in some lib versions) and
+                # trim duplicate separators conservatively.
+                let
+                  sub =
+                    if lib.hasPrefix "/" relPath
+                    then builtins.substring 1 (builtins.stringLength relPath - 1) relPath
+                    else relPath;
+                  sep =
+                    if lib.hasSuffix "/" baseString
+                    then ""
+                    else "/";
+                in
+                  builtins.toPath (baseString + sep + sub)
+              );
         pyprojectPath = appendToProjectRoot cfg.pyprojectPath;
         uvLockPath = appendToProjectRoot cfg.uvLockPath;
         workspaceRoot =

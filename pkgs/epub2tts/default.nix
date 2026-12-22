@@ -6,7 +6,8 @@
   espeak,
   ffmpeg,
 }:
-with python3Packages; let
+with python3Packages;
+let
   name = "epub2tts";
 
   pypiPackage = {

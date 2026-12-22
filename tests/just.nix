@@ -157,7 +157,9 @@
           {jackpkgsProjectRoot = projectRoot;}
           // lib.optionalAttrs withPythonWorkspace {
             pythonWorkspace = {
-              computeSpec = {includeGroups ? false}:
+              computeSpec = {
+                includeGroups ? false,
+              }:
                 if includeGroups
                 then {_groups = true;}
                 else {};
