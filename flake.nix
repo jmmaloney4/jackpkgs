@@ -188,6 +188,8 @@
           #   # The default value now comes from Python 3.14.
           #   python312 = pkgs.python314;
           # };
+          # pnpm 12.x newer than nixpkgs' pnpm_12, pinned in pkgs/pnpm/12.json.
+          pnpm_12_pinned = pkgs.callPackage ./pkgs/pnpm {};
           pirateface = pkgs.callPackage ./pkgs/pirateface {
             inherit (nvfetcherSources.pirateface) src version;
           };
