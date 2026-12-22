@@ -479,29 +479,23 @@ in {
         '';
 
         # The pulumi that jackpkgs exposes must have no bundled provider beside
-        # it (jackpkgs#540). Behavioural: with PATH reduced to the CLI's bin
-        # dir, no pulumi-resource-* resolves, and the wrapper pins the env var
+        # it (jackpkgs#540): no pulumi-resource-* in the CLI's bin dir (so none
+        # resolves with PATH reduced to it), the language hosts remain, and the wrapper pins the env var
         # even when the caller's environment lacks it.
         checks.pulumi-cli-no-ambient-providers = pkgs.runCommand "pulumi-cli-no-ambient-providers" {} ''
           set -euo pipefail
           bin=${pulumiCli}/bin
           test -x "$bin/pulumi"
-          if compgen -G "$bin/pulumi-resource-*" >/dev/null; then
-            echo "FAIL: provider binaries beside the exposed pulumi:"; ls "$bin"/pulumi-resource-*; exit 1
-          fi
-          # The real executable Pulumi resolves for plugin search must not
-          # have providers beside it either.
-          real=$(dirname "$(readlink -f "$bin/.pulumi-unwrapped")")
-          if compgen -G "$real/pulumi-resource-*" >/dev/null; then
-            echo "FAIL: provider binaries beside the real pulumi executable in $real"; exit 1
+          if [ -n "$(find "$bin" -name 'pulumi-resource-*')" ]; then
+            echo "FAIL: provider binaries beside the exposed pulumi:"; find "$bin" -name 'pulumi-resource-*'; exit 1
           fi
           if PATH="$bin" command -v pulumi-resource-gcp >/dev/null; then
             echo "FAIL: pulumi-resource-gcp resolves from the CLI bin dir"; exit 1
           fi
           grep -q 'PULUMI_IGNORE_AMBIENT_PLUGINS' "$bin/pulumi" \
             || (echo "FAIL: wrapper does not pin PULUMI_IGNORE_AMBIENT_PLUGINS"; exit 1)
-          compgen -G "$bin/pulumi-language-*" >/dev/null \
-            || (echo "FAIL: no pulumi-language-* host exposed"; exit 1)
+          [ -n "$(find "$bin" -name 'pulumi-language-nodejs')" ] \
+            || (echo "FAIL: pulumi-language-nodejs host not exposed"; exit 1)
           touch $out
         '';
 

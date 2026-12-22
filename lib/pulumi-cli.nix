@@ -7,11 +7,12 @@
 # providers beside the CLI (jackpkgs#540, zeus#7650: a shell without the
 # devshell env resolved the bundled gcp 10.1.0 over the pinned 9.37.7).
 #
-# The real CLI binary is copied (not symlinked) into this output: Pulumi
-# resolves its own executable through symlinks and searches that directory
-# for plugins, so a symlink or a makeWrapper around pulumi-bin/bin/pulumi
-# would still sit beside the providers. The build fails if any
-# pulumi-resource-* ends up in bin/.
+# Pulumi finds ambient resource plugins by searching $PATH (measured, pulumi
+# 3.268: the real executable sits beside the providers inside pulumi-bin and
+# still does not pick them up unless pulumi-bin/bin is on PATH), so removing
+# them from the directory jackpkgs exposes removes the channel; the wrapper's
+# PULUMI_IGNORE_AMBIENT_PLUGINS=1 is defence in depth for anything else that
+# puts them on PATH. The build fails if any pulumi-resource-* ends up in bin/.
 {pkgs}: let
   inherit (pkgs) lib;
   unwrapped = pkgs.pulumi-bin;
@@ -35,11 +36,11 @@ in
         *) ln -s "$f" "$out/bin/$name" ;;
       esac
     done
-    cp ${unwrapped}/bin/pulumi $out/bin/.pulumi-unwrapped
-    makeWrapper $out/bin/.pulumi-unwrapped $out/bin/pulumi \
+    makeWrapper ${unwrapped}/bin/pulumi $out/bin/pulumi \
       --set PULUMI_IGNORE_AMBIENT_PLUGINS 1
 
-    if compgen -G "$out/bin/pulumi-resource-*" >/dev/null; then
+    # (stdenv's bash has no compgen; use find)
+    if [ -n "$(find $out/bin -name 'pulumi-resource-*')" ]; then
       echo "FAIL: pulumi-resource-* present in $out/bin" >&2
       exit 1
     fi
