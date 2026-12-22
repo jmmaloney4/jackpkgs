@@ -221,4 +221,42 @@ in {
       noCheckWithoutPin = false;
     };
   };
+
+  # jackpkgs#pnpm-override: with `pnpmPackage = packages.pnpm_12_pinned` the
+  # fixture's `packageManager: pnpm@12.24.0` pin equals the package's version,
+  # so the check is the passing (`touch $out`) branch. Positive control for
+  # testPnpmVersionPinCheck above, which asserts the failing branch against
+  # the default pnpm_11 on the same fixture.
+  testPnpmVersionPinCheckPassesWithPinnedPackage = let
+    pinnedPnpm = inputs.nixpkgs.legacyPackages.${system}.callPackage ../pkgs/pnpm {};
+    check =
+      ((flakeParts.evalFlakeModule {inherit inputs;} {
+        systems = [system];
+        imports = [
+          pkgsModule
+          libModule
+          shellModule
+          nodejsModule
+          {
+            _module.check = false;
+            jackpkgs.nodejs = {
+              enable = true;
+              pnpmPackage = pinnedPnpm;
+              pnpmDepsHash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+              projectRoot = ./fixtures/nodejs-pnpm-pin;
+            };
+          }
+        ];
+      }).config.perSystem
+      system).checks.pnpm-version-pin;
+  in {
+    expr = {
+      pinnedVersion = pinnedPnpm.version;
+      passes = !(lib.hasInfix "exit 1" check.drvAttrs.buildCommand);
+    };
+    expected = {
+      pinnedVersion = "12.24.0";
+      passes = true;
+    };
+  };
 }

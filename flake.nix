@@ -364,6 +364,8 @@
         # (jackpkgs#301): pnpm 12 is a native binary, nodejs-slim is only a
         # passthru there.
         pnpm12 = pkgs.pnpm_12;
+        # pnpm 12.x newer than nixpkgs' pnpm_12 (pkgs/pnpm/12.json).
+        pnpm12Pinned = allPackages.pnpm_12_pinned;
 
         # Fixture -> fetchPnpmDeps FOD hash, per pnpm major. The hash is a
         # function of the pnpm that fetched the store, so each major needs its
@@ -374,6 +376,13 @@
             workspace-basic = "sha256-HeRpWz8GHXBRQFC/UxgZq3dn5dUH7SmgEg1W2zwG+uE=";
             workspace-glob = "sha256-90OkzjIFr/JnjBBxdpM2sT185Yk+gWlLaxZ+eb64LDQ=";
             vitest = "sha256-yH7xEN76iS36dAxCIe/tEftpjMNqGU4Bg2PMoyOl/rw=";
+          };
+          # pnpm_12_pinned (pkgs/pnpm/12.json, currently 12.24.0).
+          pnpm12Pinned = {
+            simple = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+            workspace-basic = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+            workspace-glob = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+            vitest = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
           };
           pnpm11 = {
             simple = "sha256-cnrJCL+ZkGR2kcjSzFdOwmUExhX2F/JDtLzG/NwAiH4=";
@@ -672,6 +681,12 @@
           hashes = pnpmDepsHashes.pnpm12;
         });
 
+        # Same fixtures against pnpm_12_pinned (a newer 12.x than nixpkgs ships).
+        pnpm12PinnedFixtureChecks = lib.filterAttrs (n: _: n != "pnpm-ci-node-modules-link-consumer-check") (mkPnpmFixtureChecks {
+          pnpm = pnpm12Pinned;
+          hashes = pnpmDepsHashes.pnpm12Pinned;
+        });
+
         # Combined set of fixture-style tests (justfile parser validation, module
         # recipe patterns, Node workspace runtime behaviour, and pnpm integration
         # fixtures). Each value is a derivation;
@@ -691,6 +706,12 @@
         fixtureTestsPnpm12Check = pkgs.runCommand "fixture-tests-pnpm12" {passthru = pnpm12FixtureChecks;} ''
           {
           ${lib.concatMapStringsSep "\n" (name: "echo '  ok ${name}: ${pnpm12FixtureChecks.${name}}'") (builtins.attrNames pnpm12FixtureChecks)}
+          } > "$out"
+        '';
+
+        fixtureTestsPnpm12PinnedCheck = pkgs.runCommand "fixture-tests-pnpm12-pinned" {passthru = pnpm12PinnedFixtureChecks;} ''
+          {
+          ${lib.concatMapStringsSep "\n" (name: "echo '  ok ${name}: ${pnpm12PinnedFixtureChecks.${name}}'") (builtins.attrNames pnpm12PinnedFixtureChecks)}
           } > "$out"
         '';
 
@@ -894,6 +915,7 @@
           {
             fixture-tests = fixtureTestsCheck;
             fixture-tests-pnpm12 = fixtureTestsPnpm12Check;
+            fixture-tests-pnpm12-pinned = fixtureTestsPnpm12PinnedCheck;
           }
           # ADR script-behaviour tests stay as individual checks.
           // lib.mapAttrs' (name: drv: lib.nameValuePair "adr-${name}" drv) (
