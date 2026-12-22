@@ -1,4 +1,4 @@
-# Behavioural tests for lib/stale-git-hooks.nix (jackpkgs#501).
+# Behavioral tests for lib/stale-git-hooks.nix (jackpkgs#501).
 #
 # Each case builds a real git repository with a hooks directory in a given
 # state, runs the cleanup snippet, and checks what survived.  The hook files

@@ -333,7 +333,7 @@ in {
         # gcroot dir is reconciled to exactly this flake's declared plugin
         # set (multiple declared versions are kept). Prune of that private
         # dir is skipped for a kind+name when any declared version of that
-        # plugin failed to realise — otherwise a substituter outage on a
+        # plugin failed to realize — otherwise a substituter outage on a
         # bump would delete the previous version's still-valid root.
         #
         # Project-root detection (runtime, ADR-004): prefer `PRJ_ROOT` (direnv),

@@ -1,4 +1,4 @@
-# Behaviour of the Dex-logging `logcli` wrapper, against fake logcli and kubelogin.
+# Behavior of the Dex-logging `logcli` wrapper, against fake logcli and kubelogin.
 # Covers the non-interactive path, which is what a redirected shell gets; the
 # interactive one differs only in leaving kubelogin's browser flags off.
 {pkgs}: let

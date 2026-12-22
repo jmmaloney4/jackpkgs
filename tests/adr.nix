@@ -1,4 +1,4 @@
-# Script-behaviour tests for the adr-conflict-check package.
+# Script-behavior tests for the adr-conflict-check package.
 #
 # Each attribute is a derivation that runs the script against a fixture
 # directory and asserts the expected exit code.  Added to the flake's

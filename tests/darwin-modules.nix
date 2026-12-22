@@ -5,7 +5,7 @@
 # NOT a nix-darwin evaluation. The modules are evaluated with `lib.evalModules`
 # against stub declarations of the option PATHS they write (no freeform type),
 # on an aarch64-darwin `pkgs`. The stubs are hand-written and loosely typed: a
-# real nix-darwin option shaped differently (type, merge behaviour) would pass
+# real nix-darwin option shaped differently (type, merge behavior) would pass
 # here and fail for a consumer. A real-nix-darwin eval was run by hand during
 # PR #418 review (nix-darwin 4cff07d, aarch64-darwin: default and each of the
 # ten named modules evaluate, assertions forced) but is not a check here.

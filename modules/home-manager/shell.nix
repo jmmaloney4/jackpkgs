@@ -74,7 +74,7 @@ in {
         for local sessions where it exists. In inbound SSH sessions it is
         ignored so the forwarded agent is used.
 
-        `null` leaves both alone. The forwarded-agent socket stabilisation for
+        `null` leaves both alone. The forwarded-agent socket stabilization for
         SSH sessions is always on.
       '';
     };
@@ -167,7 +167,7 @@ in {
           # For SSH sessions (SSH_CONNECTION set): sshd has already set
           # SSH_AUTH_SOCK to a per-login forwarded agent socket under
           # ~/.ssh/agent/. That path changes on every fresh login, so we
-          # stabilise it by symlinking to a fixed path; zellij/tmux sessions
+          # stabilize it by symlinking to a fixed path; zellij/tmux sessions
           # that survive reconnects can then still find the agent.
           #
           # Limitation: once the original forwarded-agent tunnel is dead, the

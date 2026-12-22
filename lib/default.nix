@@ -47,7 +47,7 @@ with pkgs.lib; rec {
 
   /**
   Build a YAML-to-Nix parser backed by yq-go IFD with an optional JSON
-  sidecar optimisation.
+  sidecar optimization.
 
   Returns a function `fromYAML :: path -> attrset` suitable for passing to
   `discoverPnpmPackages` and other helpers that need to read YAML at

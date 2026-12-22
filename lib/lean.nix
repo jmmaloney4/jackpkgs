@@ -28,7 +28,7 @@
     tag = lib.removePrefix prefix pinned;
     # Guard the interpolation into a manifest path below: a pin like
     # `leanprover/lean4:../../etc/passwd` would otherwise be a traversal that
-    # `pathExists`/`import` would honour.
+    # `pathExists`/`import` would honor.
     wellFormed = builtins.match "[A-Za-z0-9._-]+" tag != null;
   in
     if !(lib.hasPrefix prefix pinned)
@@ -169,7 +169,7 @@
   # claiming to be general.
   hasMathlib = m: builtins.elem "mathlib" (lakeManifestPackages m);
 
-  # Canonicalise what `lake exe cache get` leaves behind, so the tree is both
+  # Canonicalize what `lake exe cache get` leaves behind, so the tree is both
   # reproducible AND accepted by Lake (ADR-052, "Spike 2 result").
   #
   # Measured 2026-09-15: a fixed-output derivation over a raw `.lake/packages`
@@ -187,7 +187,7 @@
   #
   # So the rule is: delete the first two, KEEP every trace, and empty the
   # `log` and `inputs` of all of them (neither takes part in the up-to-date
-  # check, which compares `depHash` alone). Deleting traces (this function's previous behaviour)
+  # check, which compares `depHash` alone). Deleting traces (this function's previous behavior)
   # was over-broad and fatal downstream: a missing trace is "stale" to Lake,
   # which then re-elaborates Mathlib. A trace's `depHash` is a pure function of
   # source, options, platform and the imports' artifact content hashes, so a
@@ -228,7 +228,7 @@
   # (`proofwidgets/widget/package-lock.json.hash`); Lake then recomputes and
   # REWRITES them, which fails with `permission denied` on a store path. Which
   # files those are is a fact about the archives, not something to enumerate,
-  # so let Lake canonicalise its own cache: replay the whole dependency graph
+  # so let Lake canonicalize its own cache: replay the whole dependency graph
   # once, writable, before the tree is frozen.
   #
   # The pass must find everything up to date. A `Built` line means a trace

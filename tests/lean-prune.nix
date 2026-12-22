@@ -1,4 +1,4 @@
-# Behavioural check of `pruneNondeterministic` (ADR-052) on a synthetic tree.
+# Behavioral check of `pruneNondeterministic` (ADR-052) on a synthetic tree.
 #
 # tests/lean.nix can only inspect the emitted shell text. What matters is what
 # the fragment DOES to a `.lake/packages` tree, and the failure modes are
@@ -22,7 +22,7 @@ in {
                $P/proofwidgets/widget/js
 
       # Delivered by the archive: a trace with no log. Must survive, byte-for-byte
-      # semantically (key order is canonicalised, so compare through jq).
+      # semantically (key order is canonicalized, so compare through jq).
       echo '{"schemaVersion":"2025-09-10","depHash":"abc","outputs":{"o":["1.olean"]}}' > $lm/Mathlib/Init.trace
       # Built locally with an absolute path in its log: must survive, log emptied.
       echo '{"outputs":{"o":["2.olean"]},"depHash":"def","log":[{"message":"LEAN_PATH=/home/x/a","level":"trace"}]}' \

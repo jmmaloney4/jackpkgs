@@ -1,4 +1,4 @@
-# Behaviour tests pinning mdformat's `$` escaping.
+# Behavior tests pinning mdformat's `$` escaping.
 #
 # These exist because downstream sites enable MyST `dollarmath`, where a bare
 # pair of dollar amounts (`$100k ... $200k`) parses as an inline math span and

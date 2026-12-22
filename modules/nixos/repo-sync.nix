@@ -158,7 +158,7 @@ with lib; let
       # ~/.gitconfig already configures, and git tries each in order. A user
       # config that sets `gh auth git-credential` would be consulted first and
       # can fail noisily. The empty `-c credential.helper=` resets the
-      # list, so only ours is used and behaviour does not depend on user config.
+      # list, so only ours is used and behavior does not depend on user config.
       #
       # The remote is a NEW name rather than an override of `origin`, and that
       # is load-bearing: `remote.<name>.url` is a MULTI-valued key, so

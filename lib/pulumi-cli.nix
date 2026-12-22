@@ -11,7 +11,7 @@
 # 3.268: the real executable sits beside the providers inside pulumi-bin and
 # still does not pick them up unless pulumi-bin/bin is on PATH), so removing
 # them from the directory jackpkgs exposes removes the channel; the wrapper's
-# PULUMI_IGNORE_AMBIENT_PLUGINS=1 is defence in depth for anything else that
+# PULUMI_IGNORE_AMBIENT_PLUGINS=1 is defense in depth for anything else that
 # puts them on PATH. The build fails if any pulumi-resource-* ends up in bin/.
 {pkgs}: let
   inherit (pkgs) lib;
