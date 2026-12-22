@@ -357,13 +357,15 @@
         # individually.
         mkPnpmFixtureCheck = mkPnpmFixtureCheckWith safePnpm;
 
-        # pnpm 12 (Rust build, nixpkgs generic-rust.nix). VARIANT is decided by
-        # measurement, see docs/pnpm-12-readiness.md.
+        # pnpm 12 (Rust build, nixpkgs generic-rust.nix). The fixtures pass
+        # without the nodejs-slim_latest override the pnpm 11 default needs
+        # (jackpkgs#301): pnpm 12 is a native binary, nodejs-slim is only a
+        # passthru there.
         pnpm12 = pkgs.pnpm_12;
 
         # Fixture -> fetchPnpmDeps FOD hash, per pnpm major. The hash is a
         # function of the pnpm that fetched the store, so each major needs its
-        # own column (measured values: docs/pnpm-12-readiness.md).
+        # own column (pnpm 12.9.0 values measured in a Kueue Job, jackpkgs#301).
         pnpmDepsHashes = {
           pnpm12 = {
             simple = "sha256-doujgPV0Ntr7oO6vvZp1NAThLY6UbCmlrjQm5hm8sFs=";

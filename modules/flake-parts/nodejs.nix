@@ -132,7 +132,23 @@ in {
             nodejs-slim = config.jackpkgs.pkgs.nodejs-slim_latest;
           };
           defaultText = "config.jackpkgs.pkgs.pnpm_11.override { nodejs-slim = config.jackpkgs.pkgs.nodejs-slim_latest; }";
-          description = "pnpm package to use.";
+          description = ''
+            pnpm package to use. The default stays on pnpm 11: moving to pnpm 12
+            changes the `fetchPnpmDeps` output of every consumer, so it is an
+            opt-in, not a default change. To opt in:
+
+            ```nix
+            jackpkgs.nodejs.pnpmPackage = pkgs.pnpm_12;
+            ```
+
+            then set `jackpkgs.nodejs.pnpmDepsHash` to the new hash (run once
+            with a fake hash and copy the `got:` value) and, if `package.json`
+            pins `packageManager`, pin exactly the version nixpkgs ships
+            (`pkgs.pnpm_12.version`, not a newer upstream release): the
+            `pnpm-version-pin` check fails unless the pin equals this
+            package's version. The fixture suite runs against pnpm 12 in
+            `checks.fixture-tests-pnpm12`.
+          '';
         };
       };
 
