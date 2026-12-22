@@ -168,11 +168,12 @@
     members = discoverPythonWorkspaceMembers {
       inherit workspaceRoot pyprojectPath;
     };
-    srcPaths = map (member:
-      memberSrcPath {
-        inherit workspaceRoot member sourceRootMap strict;
-      })
-    members;
+    srcPaths =
+      map (member:
+        memberSrcPath {
+          inherit workspaceRoot member sourceRootMap strict;
+        })
+      members;
   in
     filter (p: p != null) srcPaths;
 in {

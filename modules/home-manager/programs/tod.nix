@@ -4,7 +4,8 @@
   pkgs,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.programs.tod;
   configToml = pkgs.writeText "tod-config.toml" (generators.toTOML {} cfg.settings);
   launcher = pkgs.writeShellScriptBin "tod" ''

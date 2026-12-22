@@ -300,7 +300,9 @@ in {
       relOf = path: lib.removePrefix "${rootStr}/" (toString path);
       within = dirs: rel: lib.any (d: rel == d || lib.hasPrefix "${d}/" rel) dirs;
       leadsTo = dirs: rel: lib.any (d: lib.hasPrefix "${rel}/" d) dirs;
-      mkSrc = {noiseNames ? []}:
+      mkSrc = {
+        noiseNames ? [],
+      }:
         lib.cleanSourceWith {
           src = cfg.workspaceRoot;
           filter = path: type: let
@@ -422,10 +424,11 @@ in {
     in {
       # Forcing the assertions with the attribute set means a bad `subdir` or a
       # missing lock fails `nix flake show`, not only a build of one crate.
-      packages = assert lockCheck;
-      assert lib.all (x: x) (lib.attrValues crateChecks);
-      assert lib.assertMsg (!(cfg.crates ? cargo-vendor-dir)) "jackpkgs.rust.crates: `cargo-vendor-dir` is reserved for the shared vendor tree.";
-        lib.mapAttrs mkCrate cfg.crates // {cargo-vendor-dir = vendor;};
+      packages =
+        assert lockCheck;
+        assert lib.all (x: x) (lib.attrValues crateChecks);
+        assert lib.assertMsg (!(cfg.crates ? cargo-vendor-dir)) "jackpkgs.rust.crates: `cargo-vendor-dir` is reserved for the shared vendor tree.";
+          lib.mapAttrs mkCrate cfg.crates // {cargo-vendor-dir = vendor;};
 
       checks = lib.optionalAttrs cfg.clippy.enable {rust-clippy = clippyCheck;};
 

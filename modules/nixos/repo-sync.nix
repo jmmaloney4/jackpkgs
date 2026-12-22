@@ -34,7 +34,8 @@
   pkgs,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.jackpkgs.repo-sync;
 
   homeDir =
