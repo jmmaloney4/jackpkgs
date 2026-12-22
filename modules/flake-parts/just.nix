@@ -123,8 +123,8 @@ in {
         };
         pulumiPackage = mkOption {
           type = types.package;
-          default = config.jackpkgs.pkgs.pulumi-bin;
-          defaultText = "config.jackpkgs.pkgs.pulumi-bin";
+          default = import ../../lib/pulumi-cli.nix {pkgs = config.jackpkgs.pkgs;};
+          defaultText = "pulumi CLI without bundled providers (lib/pulumi-cli.nix)";
           description = "pulumi package to use.";
         };
         ruffPackage = mkOption {
