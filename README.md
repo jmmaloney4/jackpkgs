@@ -410,7 +410,7 @@ in {
     - `python.ty.enable` (bool, default `true`), `python.ty.package` (nullable package, default `pkgs.ty` — the ty binary; **per-system**), `python.ty.environment` (nullable package — ty's `--python` target; **per-system**), `python.ty.extraArgs` (list, default `[]`)
     - `python.ruff.enable` (bool, default `true`), `python.ruff.environment` (nullable package), `python.ruff.extraArgs` (list, default `["--no-cache"]`)
     - `python.pytest.enable` (bool, default `true`), `python.pytest.environment` (nullable package), `python.pytest.extraArgs` (list, default `["--import-mode=importlib"]`)
-    - `python.numpydoc.enable` (bool, **default `false`** - explicit opt-in), `python.numpydoc.environment` (nullable package; `python.numpydoc.package` is a deprecated alias), `python.numpydoc.ignore` (list of str, default `[]` — numpydoc validation codes passed to `run_hook(..., ignore=...)`), `python.numpydoc.extraArgs` (deprecated list, default `[]`; only `[]` is accepted — any other value fails evaluation; use `[tool.numpydoc_validation]` in `pyproject.toml` or `setup.cfg` and `python.numpydoc.ignore` instead)
+    - `python.numpydoc.enable` (bool, **default `false`** - explicit opt-in), `python.numpydoc.environment` (nullable package; `python.numpydoc.package` is a deprecated alias), `python.numpydoc.ignore` (list of str, default `[]` — numpydoc validation codes passed to `run_hook(..., ignore=...)`), `python.numpydoc.extraArgs` (deprecated list, default `[]`; only `[]` is accepted — any other value fails evaluation; use `[tool.numpydoc_validation]` in `pyproject.toml` (or `[numpydoc_validation]` in `setup.cfg`) and `python.numpydoc.ignore` instead)
     - `typescript.tsc.enable` (bool, default `jackpkgs.nodejs.enable`), `typescript.tsc.packages`, `typescript.tsc.nodeModules`, `typescript.tsc.extraArgs`
     - `vitest.enable` (bool, default `jackpkgs.nodejs.enable`), `vitest.packages`, `vitest.nodeModules`, `vitest.extraArgs`
     - `beancount.enable` (bool, default `false`), `beancount.ledgerFile` (nullable path, default `null`), `beancount.extraArgs` (list, default `[]`)
@@ -456,7 +456,7 @@ jackpkgs.pre-commit.python.ty.environment = myCustomPythonEnv;
 | `tsc`      | `tsc`               | `tsc`           | commit       | enabled when `nodejs.enable`        |
 | `vitest`   | `vitest`            | `vitest`        | **pre-push** | enabled when `nodejs.enable`        |
 
-The `numpydoc` flake check and pre-commit hook both use `jackpkgs-numpydoc-run-hook` (`lib/numpydoc-run-hook.nix`), which calls `numpydoc.hooks.validate_docstrings.run_hook`. CI runs `jackpkgs-numpydoc-run-hook --walk` from the check source tree; pre-commit runs the same binary on staged `.py` paths. Put check selection and exclusions in `[tool.numpydoc_validation]`; use `jackpkgs.checks.python.numpydoc.ignore` for additional per-code ignores shared by both surfaces.
+The `numpydoc` flake check and pre-commit hook both use `jackpkgs-numpydoc-run-hook` (`lib/numpydoc-run-hook.nix`), which calls `numpydoc.hooks.validate_docstrings.run_hook`. CI runs `jackpkgs-numpydoc-run-hook --walk` from the check source tree; pre-commit runs the same binary on staged `.py` paths. Put check selection and exclusions in `[tool.numpydoc_validation]` (`pyproject.toml`) or `[numpydoc_validation]` (`setup.cfg`); use `jackpkgs.checks.python.numpydoc.ignore` for additional per-code ignores shared by both surfaces.
 
 The Node hooks (`tsc`, `vitest`, `biome`) run against the pinned `nodeModules`
 derivation, so they replace the working copy's root and per-package
