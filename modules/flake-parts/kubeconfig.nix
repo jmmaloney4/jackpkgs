@@ -66,7 +66,7 @@ in {
         config,
         ...
       }: let
-        pulumiExe = lib.getExe' pkgs.pulumi-bin "pulumi";
+        pulumiExe = lib.getExe' (import ../../lib/pulumi-cli.nix {inherit pkgs;}) "pulumi";
         flakeRootExe = lib.getExe config.flake-root.package;
 
         kubeconfigRecipe =

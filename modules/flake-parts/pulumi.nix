@@ -15,8 +15,9 @@ in {
     jackpkgsInputs.flake-root.flakeModule
 
     # The nodejs devshell hook prepends node_modules/.bin; an npm `pulumi`
-    # dependency would then shadow pulumi-bin and curl its own CLI
-    # (jackpkgs#430), so register pulumi-bin as nix-owned. Inert when
+    # dependency would then shadow the Nix CLI and curl its own
+    # (jackpkgs#430), so register the pulumiCli package (lib/pulumi-cli.nix,
+    # the one actually on PATH) as nix-owned. Inert when
     # jackpkgs.nodejs is disabled or jackpkgs.pulumi.enable is false (imports
     # sit outside this module's `mkIf cfg.enable`, so the gate is repeated).
     #
@@ -33,7 +34,7 @@ in {
         ...
       }: {
         config = lib.optionalAttrs (options.jackpkgs ? nodejs) {
-          jackpkgs.nodejs.nixOwnedBins = lib.mkIf cfg.enable [pkgs.pulumi-bin];
+          jackpkgs.nodejs.nixOwnedBins = lib.mkIf cfg.enable [(import ../../lib/pulumi-cli.nix {inherit pkgs;})];
         };
       };
     }
@@ -188,7 +189,7 @@ in {
         in
           with config.jackpkgs.pkgs;
             [
-              pulumi-bin
+              (import ../../lib/pulumi-cli.nix {pkgs = config.jackpkgs.pkgs;})
               nodejsPackage
               jq
               (google-cloud-sdk.withExtraComponents [google-cloud-sdk.components.gke-gcloud-auth-plugin])
@@ -197,7 +198,7 @@ in {
             ++ ciLinkPackages;
         defaultText = lib.literalExpression ''
           with config.jackpkgs.pkgs; [
-            pulumi-bin
+            (import ../../lib/pulumi-cli.nix {pkgs = config.jackpkgs.pkgs;})
             nodejs
             jq
             (google-cloud-sdk.withExtraComponents [google-cloud-sdk.components.gke-gcloud-auth-plugin])
@@ -230,7 +231,8 @@ in {
         config,
         ...
       }: let
-        pulumiExe = lib.getExe' pkgs.pulumi-bin "pulumi";
+        pulumiCli = import ../../lib/pulumi-cli.nix {inherit pkgs;};
+        pulumiExe = lib.getExe' pulumiCli "pulumi";
         mkShellEnvHook = import ../../lib/shell-env-hook.nix {inherit lib pkgs;};
         stacks = cfg.stacks;
         defaultStack = cfg.defaultStack;
@@ -415,8 +417,8 @@ in {
       in {
         jackpkgs.outputs.pulumiDevShell = pkgs.mkShell {
           packages =
-            (with pkgs; [
-              pulumi-bin
+            [pulumiCli]
+            ++ (with pkgs; [
               nodejs
               jq
               just
@@ -473,6 +475,27 @@ in {
               || (echo "FAIL: GOOGLE_APPLICATION_CREDENTIALS must be set in application-default-credentials mode"; exit 1)
           fi
 
+          touch $out
+        '';
+
+        # The pulumi that jackpkgs exposes must have no bundled provider beside
+        # it (jackpkgs#540): no pulumi-resource-* in the CLI's bin dir (so none
+        # resolves with PATH reduced to it), the language hosts remain, and the wrapper pins the env var
+        # even when the caller's environment lacks it.
+        checks.pulumi-cli-no-ambient-providers = pkgs.runCommand "pulumi-cli-no-ambient-providers" {} ''
+          set -euo pipefail
+          bin=${pulumiCli}/bin
+          test -x "$bin/pulumi"
+          if [ -n "$(find "$bin" -name 'pulumi-resource-*')" ]; then
+            echo "FAIL: provider binaries beside the exposed pulumi:"; find "$bin" -name 'pulumi-resource-*'; exit 1
+          fi
+          if PATH="$bin" command -v pulumi-resource-gcp >/dev/null; then
+            echo "FAIL: pulumi-resource-gcp resolves from the CLI bin dir"; exit 1
+          fi
+          grep -q 'PULUMI_IGNORE_AMBIENT_PLUGINS' "$bin/pulumi" \
+            || (echo "FAIL: wrapper does not pin PULUMI_IGNORE_AMBIENT_PLUGINS"; exit 1)
+          [ -n "$(find "$bin" -name 'pulumi-language-nodejs')" ] \
+            || (echo "FAIL: pulumi-language-nodejs host not exposed"; exit 1)
           touch $out
         '';
 

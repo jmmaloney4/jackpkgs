@@ -543,4 +543,42 @@ in {
       && lib.hasInfix "'" (lib.escapeShellArg scarySecret);
     expected = true;
   };
+
+  # jackpkgs#540: every place the module exposes a Pulumi CLI uses pulumiCli
+  # (lib/pulumi-cli.nix), never raw pkgs.pulumi-bin with its bundled providers.
+  testPulumiExposesNoRawPulumiBin = let
+    perSystemCfg = getPerSystemCfg [(mkConfigModule {})];
+    nameOf = p: p.name or "";
+    isCli = p: lib.hasPrefix "pulumi-cli-" (nameOf p);
+    isRaw = p: lib.hasPrefix "pulumi-bin-" (nameOf p);
+    devPkgs = perSystemCfg.jackpkgs.outputs.pulumiDevShell.nativeBuildInputs;
+    ciPkgs = perSystemCfg.jackpkgs.pulumi.ci.packages;
+  in {
+    expr = {
+      devCli = lib.any isCli devPkgs;
+      devRaw = lib.any isRaw devPkgs;
+      ciCli = lib.any isCli ciPkgs;
+      ciRaw = lib.any isRaw ciPkgs;
+    };
+    expected = {
+      devCli = true;
+      devRaw = false;
+      ciCli = true;
+      ciRaw = false;
+    };
+  };
+
+  testPulumiCliCheckExists = let
+    perSystemCfg = getPerSystemCfg [(mkConfigModule {})];
+  in {
+    expr = perSystemCfg.checks ? pulumi-cli-no-ambient-providers;
+    expected = true;
+  };
+
+  testPulumiNixOwnedBinsIsPulumiCli = let
+    perSystemCfg = getPerSystemCfg [(mkConfigModule {nodejsEnable = true;})];
+  in {
+    expr = map (p: lib.hasPrefix "pulumi-cli-" (p.name or "")) perSystemCfg.jackpkgs.nodejs.nixOwnedBins;
+    expected = [true];
+  };
 }
