@@ -1,0 +1,52 @@
+## Why
+
+Jack asked (2026-12-23): can more of the zeus-specific machinery move into jackpkgs, such as the cargo families and the derivation-per-unit work with source-tree filtering? zeus ADR 361 Decision 6 names the destination: the machinery "moves to jackpkgs only after Gate 2, with a second consumer and a fixture workspace in jackpkgs' tests (jackpkgs#374)" (A361:105-106). This change designs that move and picks how much of it to take.
+
+Citation key: A361/A329/A290 are zeus ADRs 361/329/290; CF is zeus `cargo-families.toml`; CFP is `scripts/cargo_family.py`; JF is zeus `justfile`; U, C, S are zeus `nix/lib/rust-units.nix`, `rust-unit-command.nix`, `rust-unit-suites.nix`; GEN is `scripts/rust_unit_graph.py`; roots.nix is zeus `nix/rust-units/roots.nix`. All cite origin/main of the named repo, as read on 2026-12-23.
+
+What jackpkgs does today (`modules/flake-parts/rust.nix`): one `mkCrate` per package over a whole-workspace source set (`:303-318`, `:345-352`), one workspace clippy derivation (`:354-371`), one shared vendor tree (`:330-333`). The sibling change `rust-checks` (#559) is design documents only: nothing of it is implemented. Its implementation (tasks 1.1-1.12 there) adds one `--workspace` command each for clippy and test and is the prerequisite P0 of this change. Nothing models a feature family, nothing narrows a check's source below the workspace, and nothing shares compiled third-party crates between a family's checks.
+
+There are three consumers, with different needs:
+
+- **zeus** has the full machinery and needs families. Its family-to-argv function exists twice, in Python (CFP:138-141) and in Nix (roots.nix:31-33). It cannot enable `jackpkgs.rust` yet (the module's config is behind `mkIf cfg.enable` and forces `importCargoLock` over a lock with 25 git sources; ADR-053's vendor-patch hook does not exist), so it reaches families through pure functions.
+- **garden** `services/ergon-rs` builds with crane (`nix/ergon-rs.nix:17-61`) and needs lanes (a postgres run) and the per-system env (`SQLX_OFFLINE`).
+- **seven** consumes `jackpkgs.rust` today (`nix/rust.nix:12-23`), sets `clippy.enable = false` (`:16`) and hand-writes `checks.rust-clippy` (`:163-181`) and a feature contract check (`:130-161`). It needs per-system env and inputs and a feature contract, and is the evidence that a design refusing first-party `build.rs` (zeus's generator does, GEN:1217-1218) cannot serve it.
+
+## What Changes
+
+Decisions RU1 to RU9 are in `design.md`.
+
+- **Design B (RU2).** A narrow interface: families, plus per-family derivations with a filtered source and a shared third-party layer. Design A (lift `mkRustUnits`, the tool, the generator, the seed and the committed graphs) is deferred because zeus is its only beneficiary and zeus already has it. Trigger to reopen: a second consumer, besides zeus, measures first-party recompilation dominating its per-family check wall time and accepts committed per-system graphs. A's costs are zeus-scale (65 graphs, 12.8 MB per system; a 61-minute cold seed, A361:1150-1153; 12.9 GiB, A361:629), not an estimate for jackpkgs or garden.
+- **Families and standalone (RU3).** `jackpkgs.rust.families.<name> = { packages; features; }` and `standalone.<pkg> = { reason; check = true; }`, defined once. A family is one cargo invocation (resolver 2 unifies features per invocation, A329:33-35, CF:5-9). Every member is in exactly one family or standalone, refused at evaluation. A standalone member is not excluded from checking: it gets `rust-clippy-<pkg>` and `rust-test-<pkg>` with `-p <pkg>` unless `check = false` (PyO3 extension-module and Tauri crates, CF:89-93, A329:85-92). With none declared there is an implicit `workspace` family; it goes through the same family builder as every other (layer, floor), and its command line equals rust-checks' command.
+- **Pure functions first (RU2, RU7).** The schema check, argv and coverage live in `lib/rust-workspace.nix` as functions of a Nix attrset (errors or argv out) that zeus imports without enabling `jackpkgs.rust`. Zeus's first step is those functions, not the module's vendor tree or toolchain.
+- **Source contract (RU3 iii).** Cargo loads the whole workspace even with `-p`, so a family's source is: its closure directories in full, plus manifest-only stub workspace members for every other member, plus manifests and stubs of excluded path dependencies and `[patch]` path crates, plus `extraSources`, the root manifest and `Cargo.lock`. Precedent: zeus's periscope stub workspace (A361:1627-1672, `mkDummySrc`, U:295-297). Implicit members (a path dependency under `workspaceRoot` that is neither member nor excluded, CFP:77-110) are refused at P2, tier 2.
+- **Deps layer (RU3 iv).** One layer per family serves clippy (check mode) and test (codegen), because crane's `buildDepsOnly` runs `check --all-targets`, `build` and `test --no-run` (v0.20.3 `lib/buildDepsOnly.nix:75-81`), provided profile, target selection, rustflags, env and features equal the checks' (one attrset passed to both). Misses are tier 4: lane features, and `extraArgs` that change features or profile (`--all-features`, `--release`). The layer is not a flake check attribute.
+- **Lanes and floor (RU3 v, vii).** A lane adds arguments, features and per-system inputs, env, `preCheck` and `postCheck` (teardown is new; zeus lanes have setup only, U:178, U:588-593). Each lane test check has the floor (`minTests`, default 1, U:623-640).
+- **Dev loop (RU3 vi, viii).** `just cargo-family <name>` and `cargo-family-list` are generated from the same data; a read-only `jackpkgs.outputs.rustFamilies` is the one reserved seam.
+- **Relation to rust-checks (RU4).** Built here as FAMILIES plus LANES. The old `invocations` trigger is met for zeus through the pure-function route only; garden needs lanes and seven needs env and a contract. `rust-clippy` and `rust-test` keep their names and become aggregates when families are declared.
+
+What B does not buy. A's measured wins are real: a 300-commit replay on the 17-crate hades closure rebuilt 17 crates on average before and 1.7 with per-unit derivations (A361:27-37); a hades test edit went red in 432 s against 941-1373 s (A361:797-799). B rebuilds a family's first-party crates on any first-party edit in the family (about 89% of commits rerun `hades-tests` under a source filter alone, A361:163-166, unverified there). Fidelity cost: families unify features across members, so a member tested in a family may see different features than its shipped build (A361:275-280, "the base family is not [faithful]"). Zeus ruled per-artifact graphs as the rule and family-as-command only for execution and wire (A361:297-304); zeus would use families only where the family is the command, and for the rest B's checks are an approximation (tier 4).
+
+Explicitly NOT in this change: unit graphs, the generator, the seed, stamps and the artifact-PR flow (JF:871-925); `rust-units-tool.py`; `releaseBin` and `cdylib` (U:684-798); the eh-frame guard (U:76-78); zeus's patch queue and vendor patching; wheels; suites data (S:26-267); roots.nix content; zeus family names (CF:13-83); `check-test-layout` (CFP:165-551); the nautilus pin guard (A290:227-235). Fog: nextest lanes, `[no-rust-tests]`, the reduced generator source tree, a dependency-feature miss report, a per-family `forbidFeatures` contract check (trigger: seven migrates its hand-written check), per-unit derivations (RU5).
+
+## Capabilities
+
+### New Capabilities
+
+- `rust-units`: what a workspace that declares `jackpkgs.rust.families` gets from `nix flake check` and the devshell: per-family clippy and test checks over a filtered, loadable source and a shared third-party layer, coverage of every member (standalone members still checked), lanes, the test floor, generated just recipes, and refusal of illegal declarations.
+
+### Modified Capabilities
+
+- `rust-checks`: its requirements "Clippy gate", "Test gate" and "Check outputs and source cut" gain `## MODIFIED Requirements` deltas in this change once the P0 implementation archives `rust-checks`. They cannot be written now: `openspec validate` checks a MODIFIED delta against an existing archived spec, and `rust-checks` is not archived. Without them the canonical spec would say the checks are exactly `rust-clippy` and `rust-test`, `--workspace`, and the member-directory allowlist, which this change contradicts.
+
+## Impact
+
+- Module: `modules/flake-parts/rust.nix` (options, per-family derivations, `jackpkgs.outputs.rustFamilies`); `flake.nix` and `flake.lock` for a first-class `crane` input only if task 1.1 verifies crane can take the vendor tree and toolchain (crane today exists only as flake-iter's input, locked 0.20.3; garden follows 0.24.0).
+- Library and tests: `lib/rust-workspace.nix` (pure family functions, closure, stubs), `modules/flake-parts/just-features.nix` contribution via `jackpkgs.justFeatures`, `tests/rust-workspace.nix`, `tests/rust-module.nix`, `tests/rust-fixture.nix`, new `tests/fixtures/rust/families`.
+- Docs: `README.md` per phase; ADR-056 (accepted on merge of P4; `rust-checks` takes ADR-055) recording RU1 to RU9, cross-linked from `docs/internal/designs/053-rust-flake-module.md`.
+- Consumers: zeus (pure functions first; the vendor tree stays blocked on ADR-053's hook); garden (family `ergon`, other seven members standalone with a reason, so garden gains clippy and test on them); seven (drops `clippy.enable = false` and its hand-written `checks.rust-clippy` in the same jackpkgs bump, so the module's `rust-clippy` does not collide).
+- CI: jackpkgs `nix` runs on `["self-hosted","heavy"]` runners and, in the sector7 matrix, every flake check attribute is a job (`batch-size` defaults to 0, one job per target; zeus measured about 66 s fixed cost per job, sector7 `.github/workflows/nix.yml:58-59`). Each phase in `tasks.md` counts its leaf and aggregate attributes. At most one Kueue measurement Job, in P3.
+
+### PR shape
+
+Merge order: #559 (design documents only) -> P0 (the rust-checks implementation PR, its tasks 1.1-1.12, which archives `rust-checks`) -> this change's phases P1 to P4. RU1: this change's design lands as a stacked design PR on #559's branch, design only, same as #559; no module code in it. P1 builds on the check names and the single command that P0 implements, not on anything #559 contains. When P0 archives `rust-checks`, the first rust-units implementation PR (P1) adds the MODIFIED deltas above. The parent amends `rust-checks` to point here.
