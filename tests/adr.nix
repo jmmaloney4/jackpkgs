@@ -108,6 +108,64 @@ in {
     extraArgs = ["--allow-gaps"];
   };
 
+  # ── status / supersession checks (opt-in flags) ──────────────────────────
+  # Good corpus: every status shape parses, back-pointers are present, prose
+  # "(amends ADR 001)" and *Superseded-by:* lines are not counted as claims,
+  # links inside fences / URLs are ignored, template placeholder is skipped.
+  supersessionGood = mkAdrTest {
+    name = "supersession-good";
+    fixture = "adr-supersession-good";
+    shouldPass = true;
+    extraArgs = ["--require-status" "--require-supersession-pointer" "--require-bidirectional" "--no-dangling-links" "--strict"];
+  };
+
+  # NEGATIVE CONTROL: ADR 002 supersedes 001 but 001 never got the
+  # back-pointer — must fail. Same fixture passes with the flag off.
+  supersessionMissingBackpointer = mkAdrTest {
+    name = "supersession-missing-backpointer";
+    fixture = "adr-supersession-missing-backpointer";
+    shouldPass = false;
+    extraArgs = ["--require-bidirectional"];
+  };
+  supersessionMissingBackpointerFlagOff = mkAdrTest {
+    name = "supersession-missing-backpointer-flag-off";
+    fixture = "adr-supersession-missing-backpointer";
+    shouldPass = true;
+  };
+
+  # Checks 1 and 2 only warn (exit 0) without --strict, and fail with it.
+  statusWarnsByDefault = mkAdrTest {
+    name = "status-warns-by-default";
+    fixture = "adr-status-bad";
+    shouldPass = true;
+    extraArgs = ["--require-status" "--require-supersession-pointer"];
+  };
+  statusStrictFails = mkAdrTest {
+    name = "status-strict-fails";
+    fixture = "adr-status-bad";
+    shouldPass = false;
+    extraArgs = ["--require-status" "--require-supersession-pointer" "--strict"];
+  };
+  pointerStrictFails = mkAdrTest {
+    name = "pointer-strict-fails";
+    fixture = "adr-status-bad";
+    shouldPass = false;
+    extraArgs = ["--require-supersession-pointer" "--strict"];
+  };
+
+  # Link to a nonexistent ADR file fails only under --no-dangling-links.
+  danglingLink = mkAdrTest {
+    name = "dangling-link";
+    fixture = "adr-dangling-link";
+    shouldPass = false;
+    extraArgs = ["--no-dangling-links"];
+  };
+  danglingLinkFlagOff = mkAdrTest {
+    name = "dangling-link-flag-off";
+    fixture = "adr-dangling-link";
+    shouldPass = true;
+  };
+
   # index.md must not be flagged as malformed — it's a structural index page.
   # This is covered by the allow-skipped fixture which includes index.md.
   # The test passes because index.md is skipped and the gap is allowed.
