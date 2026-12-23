@@ -302,9 +302,40 @@ in {
         paths = map validateWorkspacePath (lib.attrValues patched);
       in
         lib.filter exists paths;
-      packageJsonRelPaths =
-        ["package.json"]
-        ++ map (pkg: "${pkg}/package.json") (lib.filter (pkg: exists "${pkg}/package.json") workspacePackages);
+      # Directories (relative to `projectRoot`) whose package.json pnpm reads:
+      # the root ("") and every workspace package.
+      packageDirs = [""] ++ lib.filter (pkg: exists "${pkg}/package.json") workspacePackages;
+      manifestPath = dir:
+        if dir == ""
+        then "package.json"
+        else "${dir}/package.json";
+      packageJsonRelPaths = map manifestPath packageDirs;
+      # A `file:` / `link:` target is relative to the package that declares it,
+      # so `file:../backup/sdks/b2` in `deploy/platform/cnpg` is
+      # `deploy/platform/backup/sdks/b2` under `projectRoot`. Resolve it to that
+      # root-relative path (dropping `.` and empty segments, popping `..`);
+      # a target that leaves `projectRoot` is refused, as is an absolute one,
+      # because the fileset cannot name it and the build could not read it.
+      resolveLocalDep = dir: target: let
+        walk = acc: seg:
+          if seg == "" || seg == "."
+          then acc
+          else if seg == ".."
+          then
+            if acc == []
+            then throw "Invalid workspace path '${target}' in ${manifestPath dir}: leaves the workspace root"
+            else lib.init acc
+          else acc ++ [seg];
+        segments = lib.splitString "/" (
+          if dir == ""
+          then target
+          else "${dir}/${target}"
+        );
+        resolved = lib.concatStringsSep "/" (lib.foldl' walk [] segments);
+      in
+        if lib.hasPrefix "/" target
+        then throw "Invalid workspace path '${target}' in ${manifestPath dir}: absolute paths not allowed"
+        else validateWorkspacePath resolved;
       localFileDepPaths = let
         depSections = pkgJson:
           (pkgJson.dependencies or {}) // (pkgJson.devDependencies or {}) // (pkgJson.optionalDependencies or {});
@@ -316,12 +347,12 @@ in {
           else null;
       in
         lib.flatten (map (
-            rel: let
-              paths = lib.filter (v: v != null) (map specToPath (lib.attrValues (depSections (readPackageJson rel))));
+            dir: let
+              targets = lib.filter (v: v != null) (map specToPath (lib.attrValues (depSections (readPackageJson (manifestPath dir)))));
             in
-              map validateWorkspacePath paths
+              map (resolveLocalDep dir) targets
           )
-          packageJsonRelPaths);
+          packageDirs);
       relativePaths =
         lib.filter exists pnpmInstallRootNames
         ++ packageJsonRelPaths
