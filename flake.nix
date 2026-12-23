@@ -188,6 +188,8 @@
           #   # The default value now comes from Python 3.14.
           #   python312 = pkgs.python314;
           # };
+          # pnpm 12.x newer than nixpkgs' pnpm_12, pinned in pkgs/pnpm/12.json.
+          pnpm_12_pinned = pkgs.callPackage ./pkgs/pnpm {};
           pirateface = pkgs.callPackage ./pkgs/pirateface {
             inherit (nvfetcherSources.pirateface) src version;
           };
@@ -359,6 +361,8 @@
         # (jackpkgs#301): pnpm 12 is a native binary, nodejs-slim is only a
         # passthru there.
         pnpm12 = pkgs.pnpm_12;
+        # pnpm 12.x newer than nixpkgs' pnpm_12 (pkgs/pnpm/12.json).
+        pnpm12Pinned = allPackages.pnpm_12_pinned;
 
         # Fixture -> fetchPnpmDeps FOD hash, per pnpm major. The hash is a
         # function of the pnpm that fetched the store, so each major needs its
@@ -369,6 +373,13 @@
             workspace-basic = "sha256-HeRpWz8GHXBRQFC/UxgZq3dn5dUH7SmgEg1W2zwG+uE=";
             workspace-glob = "sha256-90OkzjIFr/JnjBBxdpM2sT185Yk+gWlLaxZ+eb64LDQ=";
             vitest = "sha256-yH7xEN76iS36dAxCIe/tEftpjMNqGU4Bg2PMoyOl/rw=";
+          };
+          # pnpm_12_pinned (pkgs/pnpm/12.json, currently 12.30.1).
+          pnpm12Pinned = {
+            simple = "sha256-n4e7Zxkp2N6iOT7+nIbZiOnuL8UBt1mt0sN/4oBu9O0=";
+            workspace-basic = "sha256-UX0IW2dJLNs0KFYhuldB1ITAcBjYK7PVTfSPgZMn1YM=";
+            workspace-glob = "sha256-boa51SV3yxlCPA4/iyRt9tdB879D27nLt6fFeHShArk=";
+            vitest = "sha256-mDEMQg2eIUWXQMo2V0DDygxRPCo4DtrjdHLY9MtAi08=";
           };
           pnpm11 = {
             simple = "sha256-cnrJCL+ZkGR2kcjSzFdOwmUExhX2F/JDtLzG/NwAiH4=";
@@ -667,6 +678,12 @@
           hashes = pnpmDepsHashes.pnpm12;
         });
 
+        # Same fixtures against pnpm_12_pinned (a newer 12.x than nixpkgs ships).
+        pnpm12PinnedFixtureChecks = lib.filterAttrs (n: _: n != "pnpm-ci-node-modules-link-consumer-check") (mkPnpmFixtureChecks {
+          pnpm = pnpm12Pinned;
+          hashes = pnpmDepsHashes.pnpm12Pinned;
+        });
+
         # Combined set of fixture-style tests (justfile parser validation, module
         # recipe patterns, Node workspace runtime behavior, and pnpm integration
         # fixtures). Each value is a derivation;
@@ -686,6 +703,12 @@
         fixtureTestsPnpm12Check = pkgs.runCommand "fixture-tests-pnpm12" {passthru = pnpm12FixtureChecks;} ''
           {
           ${lib.concatMapStringsSep "\n" (name: "echo '  ok ${name}: ${pnpm12FixtureChecks.${name}}'") (builtins.attrNames pnpm12FixtureChecks)}
+          } > "$out"
+        '';
+
+        fixtureTestsPnpm12PinnedCheck = pkgs.runCommand "fixture-tests-pnpm12-pinned" {passthru = pnpm12PinnedFixtureChecks;} ''
+          {
+          ${lib.concatMapStringsSep "\n" (name: "echo '  ok ${name}: ${pnpm12PinnedFixtureChecks.${name}}'") (builtins.attrNames pnpm12PinnedFixtureChecks)}
           } > "$out"
         '';
 
@@ -711,7 +734,12 @@
         # nvfetcher output is tracked (Nix needs it) but generated; never hand-format it.
         jackpkgs.fmt.excludes = ["_sources/**"];
 
-        packages = flakePackages;
+        # fixture-tests-pnpm12-pinned is a package, not a check: it compiles pnpm
+        # from source and rebuilds every fixture's pnpm store (40-60 min cold per
+        # system), too slow for `nix flake check`. Deliberately NOT in
+        # `flakePackages`, so tests/packages-build.nix does not turn it back into
+        # a check. Run: nix build .#fixture-tests-pnpm12-pinned
+        packages = flakePackages // {fixture-tests-pnpm12-pinned = fixtureTestsPnpm12PinnedCheck;};
 
         devShells.default = pkgs.mkShell {
           inputsFrom = [

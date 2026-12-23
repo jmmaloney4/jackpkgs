@@ -168,7 +168,7 @@ in {
       prerelease = helpers.nodejs.pnpmPinFromPackageJson ./fixtures/nodejs-pnpm-pin-prerelease/package.json;
     };
     expected = {
-      pinned = "12.24.0";
+      pinned = "12.30.1";
       missingFile = null;
       noField = null;
       prerelease = "11.0.0-rc.3";
@@ -212,13 +212,52 @@ in {
   in {
     expr = {
       failsOnMismatch = lib.hasInfix "exit 1" check.drvAttrs.buildCommand;
-      namesPin = lib.hasInfix "pnpm@12.24.0" check.drvAttrs.buildCommand;
+      namesPin = lib.hasInfix "pnpm@12.30.1" check.drvAttrs.buildCommand;
       noCheckWithoutPin = perSystem.checks ? pnpm-version-pin;
     };
     expected = {
       failsOnMismatch = true;
       namesPin = true;
       noCheckWithoutPin = false;
+    };
+  };
+
+  # jackpkgs#pnpm-override: with `pnpmPackage = packages.pnpm_12_pinned` the
+  # fixture's `packageManager: pnpm@12.30.1` pin equals the package's version,
+  # so the check is the passing (`touch $out`) branch. Positive control for
+  # testPnpmVersionPinCheck above, which asserts the failing branch against
+  # the default pnpm_11 on the same fixture.
+  testPnpmVersionPinCheckPassesWithPinnedPackage = let
+    pinnedPnpm = inputs.nixpkgs.legacyPackages.${system}.callPackage ../pkgs/pnpm {};
+    check =
+      ((flakeParts.evalFlakeModule {inherit inputs;} {
+          systems = [system];
+          imports = [
+            pkgsModule
+            libModule
+            shellModule
+            nodejsModule
+            {
+              _module.check = false;
+              jackpkgs.nodejs = {
+                enable = true;
+                pnpmDepsHash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+                projectRoot = ./fixtures/nodejs-pnpm-pin;
+              };
+              # pnpmPackage is a per-system option.
+              perSystem = {jackpkgs.nodejs.pnpmPackage = pinnedPnpm;};
+            }
+          ];
+        }).config.perSystem
+        system).checks.pnpm-version-pin;
+  in {
+    expr = {
+      pinnedVersion = pinnedPnpm.version;
+      passes = !(lib.hasInfix "exit 1" check.drvAttrs.buildCommand);
+    };
+    expected = {
+      pinnedVersion = "12.30.1";
+      passes = true;
     };
   };
 }
