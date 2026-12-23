@@ -1203,7 +1203,7 @@ ______________________________________________________________________
 >
 > **Parked packages:** `nautilus-trader` (2026-10-14; see [#427](https://github.com/jmmaloney4/jackpkgs/issues/427)). Flake `packages` output unwired; nvfetcher and `_sources` kept. Neither `overlays.default` nor `packages.<system>` export it.
 
-- `adr-conflict-check` — ADR numbering/filename checks (`pkgs/adr-conflict-check`; flake `packages` only, not `overlays.default`)
+- `adr-conflict-check` — ADR numbering/filename checks plus opt-in status and supersession back-pointer checks (`--require-status`, `--require-supersession-pointer`, `--require-bidirectional`, `--no-dangling-links`, `--strict`) (`pkgs/adr-conflict-check`; flake `packages` only, not `overlays.default`)
 - `author-gate` — fail if commits since `origin/<default>` are authored or committed as `cursoragent@cursor.com` (`nix run github:jmmaloney4/jackpkgs#author-gate`)
 - `biome` — Biome 2.5.4 (`pkgs/biome`)
 - `codex-proxy` — OpenAI-compatible proxy for ChatGPT Codex (`pkgs/codex-proxy`)
