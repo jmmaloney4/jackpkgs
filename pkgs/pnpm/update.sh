@@ -6,11 +6,16 @@
 set -euo pipefail
 v="${1:?version, e.g. 12.30.1}"
 here="$(cd "$(dirname "$0")" && pwd)"
-case "$v" in 12.*) ;; *) echo "expected a 12.x version" >&2; exit 1 ;; esac
+case "$v" in 12.*) ;; *)
+  echo "expected a 12.x version" >&2; exit 1
+  ;;
+esac
 # Same floor as default.nix (which also asserts it): older tags need nixpkgs'
 # CVE-2026-145650 patch and webpki bump, which pkgs/pnpm drops.
 floor=12.24.0
-[ "$(printf '%s\n%s\n' "$floor" "$v" | sort -V | head -n1)" = "$floor" ] || { echo "$v is below the verified floor $floor" >&2; exit 1; }
+[ "$(printf '%s\n%s\n' "$floor" "$v" | sort -V | head -n1)" = "$floor" ] || {
+  echo "$v is below the verified floor $floor" >&2; exit 1
+}
 src=$(nix flake prefetch "github:pnpm/pnpm/v$v" --json | jq -r .hash)
 jq -n --arg v "$v" --arg s "$src" \
   '{version:$v, srcHash:$s, cargoHash:"sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}' >"$here/12.json"

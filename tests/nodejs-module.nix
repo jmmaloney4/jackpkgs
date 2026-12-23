@@ -231,25 +231,25 @@ in {
     pinnedPnpm = inputs.nixpkgs.legacyPackages.${system}.callPackage ../pkgs/pnpm {};
     check =
       ((flakeParts.evalFlakeModule {inherit inputs;} {
-        systems = [system];
-        imports = [
-          pkgsModule
-          libModule
-          shellModule
-          nodejsModule
-          {
-            _module.check = false;
-            jackpkgs.nodejs = {
-              enable = true;
-              pnpmDepsHash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
-              projectRoot = ./fixtures/nodejs-pnpm-pin;
-            };
-            # pnpmPackage is a per-system option.
-            perSystem = {jackpkgs.nodejs.pnpmPackage = pinnedPnpm;};
-          }
-        ];
-      }).config.perSystem
-      system).checks.pnpm-version-pin;
+          systems = [system];
+          imports = [
+            pkgsModule
+            libModule
+            shellModule
+            nodejsModule
+            {
+              _module.check = false;
+              jackpkgs.nodejs = {
+                enable = true;
+                pnpmDepsHash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+                projectRoot = ./fixtures/nodejs-pnpm-pin;
+              };
+              # pnpmPackage is a per-system option.
+              perSystem = {jackpkgs.nodejs.pnpmPackage = pinnedPnpm;};
+            }
+          ];
+        }).config.perSystem
+        system).checks.pnpm-version-pin;
   in {
     expr = {
       pinnedVersion = pinnedPnpm.version;
