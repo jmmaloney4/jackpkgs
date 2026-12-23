@@ -17,7 +17,7 @@ floor=12.24.0
   echo "$v is below the verified floor $floor" >&2; exit 1
 }
 src=$(nix flake prefetch "github:pnpm/pnpm/v$v" --json | jq -r .hash)
-jq -n --arg v "$v" --arg s "$src" \
+jq -n --tab --arg v "$v" --arg s "$src" \
   '{version:$v, srcHash:$s, cargoHash:"sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}' >"$here/12.json"
 cat <<MSG
 Wrote $here/12.json with a placeholder cargoHash.
