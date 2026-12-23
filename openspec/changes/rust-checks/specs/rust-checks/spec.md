@@ -2,7 +2,7 @@
 
 ### Requirement: Clippy gate
 
-The `rust-clippy` check SHALL fail `nix flake check` when `cargo clippy --workspace` reports an error, or a warning while `jackpkgs.checks.rust.clippy.denyWarnings` is true, and it MUST be present by default whenever `jackpkgs.rust.enable` is true.
+The `rust-clippy` check SHALL fail `nix flake check` when `cargo clippy --workspace` reports an error, or a warning while `jackpkgs.checks.rust.clippy.denyWarnings` is true, and it MUST be present whenever `jackpkgs.checks.rust.enable` is true (which defaults to `jackpkgs.rust.enable`) and absent when it is false.
 
 #### Scenario: Clippy warning fails the check
 
@@ -147,12 +147,17 @@ The checks SHALL run cargo with `--offline` against the shared vendored dependen
 
 ### Requirement: Enablement and option home
 
-The module SHALL declare `jackpkgs.checks.rust.enable` defaulting to the value of `jackpkgs.rust.enable`, MUST refuse evaluation when it is true while `jackpkgs.rust.enable` is false, and MUST NOT depend on `jackpkgs.checks.enable`.
+The module SHALL declare `jackpkgs.checks.rust.enable` defaulting to the value of `jackpkgs.rust.enable`, MUST refuse evaluation when it is true while `jackpkgs.rust.enable` is false, MUST expose no Rust check when it is false, and MUST NOT depend on `jackpkgs.checks.enable`.
 
 #### Scenario: Default follows the Rust module
 
 - **WHEN** `jackpkgs.rust.enable = true` and `jackpkgs.checks.rust.enable` is not set
 - **THEN** `jackpkgs.checks.rust.enable` evaluates to true; and with `jackpkgs.rust.enable = false` it evaluates to false
+
+#### Scenario: Master switch removes the Rust checks
+
+- **WHEN** `jackpkgs.rust.enable = true` and `jackpkgs.checks.rust.enable = false`
+- **THEN** evaluation succeeds and no `rust-clippy` or `rust-test` attribute exists under `checks.<system>`
 
 #### Scenario: Checks enabled without the Rust module
 
