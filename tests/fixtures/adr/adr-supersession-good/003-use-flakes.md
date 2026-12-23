@@ -1,6 +1,7 @@
 ---
 status: amended
 ---
+
 # ADR 003: Use flakes
 
 *Amended-by:* [ADR 002](002-use-nix.md)
