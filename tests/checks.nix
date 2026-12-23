@@ -948,6 +948,51 @@ in {
     expected = true;
   };
 
+  # Regression (#562): the generated vitest invocation must carry the worker cap and the
+  # CI timeout policy. Negative controls: an override replaces the env-derived cap, and
+  # timeoutFactor = 1 yields vitest's own defaults.
+  testVitestWorkerCapAndTimeouts = let
+    mk = extra: let
+      checks = mkChecks {
+        configModule = mkConfigModule {
+          extraConfig.jackpkgs.checks.enable = true;
+          extraConfig.jackpkgs.checks.vitest =
+            {
+              enable = true;
+              packages = ["packages/app"];
+            }
+            // extra;
+        };
+        projectRoot = pnpmWorkspace;
+      };
+    in
+      getBuildCommand checks.vitest;
+    dflt = mk {};
+    pinned = mk {
+      maxWorkers = 3;
+      timeoutFactor = 1;
+    };
+  in {
+    expr = {
+      defaultCap = hasInfixAll [
+        ''vitest_workers="''${NIX_BUILD_CORES:-2}"''
+        ''--maxWorkers="$vitest_workers"''
+        "--minWorkers=1"
+        "--testTimeout=20000"
+        "--hookTimeout=40000"
+      ] dflt;
+      overrideReplacesEnv =
+        lib.hasInfix "vitest_workers=3" pinned
+        && !lib.hasInfix "NIX_BUILD_CORES" pinned
+        && lib.hasInfix "--testTimeout=5000" pinned
+        && lib.hasInfix "--hookTimeout=10000" pinned;
+    };
+    expected = {
+      defaultCap = true;
+      overrideReplacesEnv = true;
+    };
+  };
+
   # Test that PATH is set to Nix store binaries when nodeModules is provided
   testVitestScriptWithNodeModules = let
     checks = mkChecks {
