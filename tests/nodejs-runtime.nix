@@ -1,4 +1,4 @@
-# Behavioural tests for jackpkgsLib.nodejs.mkWorkspaceRuntime.
+# Behavioral tests for jackpkgsLib.nodejs.mkWorkspaceRuntime.
 #
 # The string-level assertions in tests/checks.nix freeze the *shape* of the
 # generated script; these run it against a synthetic workspace so the linking

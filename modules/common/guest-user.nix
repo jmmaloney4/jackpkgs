@@ -1,6 +1,6 @@
 # jackpkgs.guest-user — a shell-access guest account with its own SSH keys
 # (ADR-051 fleet glue). Promoted from garden `nixfiles/profiles/charles.nix`
-# (`jmmaloney4.charles`), generalised from one named person to "a guest".
+# (`jmmaloney4.charles`), generalized from one named person to "a guest".
 #
 # Account only -- deliberately no `home-manager.users.<name>`. The guest
 # manages their own $HOME with *standalone* Home Manager from their own flake;

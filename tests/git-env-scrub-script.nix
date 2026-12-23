@@ -1,4 +1,4 @@
-# Behavioural test for modules/flake-parts/git-env-scrub.sh, the wrapper the
+# Behavioral test for modules/flake-parts/git-env-scrub.sh, the wrapper the
 # pytest and vitest pre-commit hooks run under (seven#1010). nix-unit
 # (tests/pre-commit.nix) only sees the entry string.
 #

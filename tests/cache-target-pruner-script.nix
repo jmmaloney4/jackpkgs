@@ -1,4 +1,4 @@
-# Behavioural test for modules/nixos/cache-target-pruner.sh: runs the real
+# Behavioral test for modules/nixos/cache-target-pruner.sh: runs the real
 # script against a temp cache dir. nix-unit (tests/nixos-modules.nix) is
 # eval-only and cannot see what the script deletes.
 #

@@ -13,7 +13,7 @@
 # into the *mkIf wrapper* attrset, where the module system ignores it. The
 # hardening below (PasswordAuthentication off, root by key only) was
 # therefore never applied on any garden host. It is applied here, which is
-# a behaviour change for adopters — see the jackpkgs PR body.
+# a behavior change for adopters — see the jackpkgs PR body.
 #
 # Platform-agnostic: the `options ?` guards keep it importable from
 # nix-darwin, whose openssh option surface differs.

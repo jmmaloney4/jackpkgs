@@ -505,9 +505,9 @@ overlayList =
 - Identified missing advanced config options (environ, loadWorkspace config)
 - Verified editable overlay usage is correct
 
-### Phase 3: Breaking Changes (CANCELLED)
+### Phase 3: Breaking Changes (CANCELED)
 
-- ~~Make `spec` required parameter~~ **CANCELLED** - Issue 4 resolved; current optional design is correct
+- ~~Make `spec` required parameter~~ **CANCELED** - Issue 4 resolved; current optional design is correct
 - No breaking changes needed from this audit
 
 ### Phase 4: Upstream Contributions (Optional)

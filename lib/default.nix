@@ -47,7 +47,7 @@ with pkgs.lib; rec {
 
   /**
   Build a YAML-to-Nix parser backed by yq-go IFD with an optional JSON
-  sidecar optimisation.
+  sidecar optimization.
 
   Returns a function `fromYAML :: path -> attrset` suitable for passing to
   `discoverPnpmPackages` and other helpers that need to read YAML at
@@ -69,7 +69,9 @@ with pkgs.lib; rec {
   in jackpkgsLib.discoverPnpmPackages { inherit workspaceRoot fromYAML; }
   ```
   */
-  mkFromYAML = {jsonSidecar ? true}: yamlFile: let
+  mkFromYAML = {
+    jsonSidecar ? true,
+  }: yamlFile: let
     yamlFileStr = toString yamlFile;
     jsonFile = removeSuffix ".yaml" (removeSuffix ".yml" yamlFileStr) + ".json";
     jsonExists = jsonSidecar && builtins.pathExists jsonFile;

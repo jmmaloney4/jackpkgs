@@ -368,7 +368,7 @@ garden's `lean/kolmogorov`.
    `artifactHash` must be re-minted, and the cold-fetch reproducibility test
    (ADR-049's own measurement) must be repeated before adopting it.
 4. Seeding the two `.hash` files (or all `*.hash`) belongs in the same
-   canonicalisation step.
+   canonicalization step.
 
 **Linux confirmation (x86_64, NixOS host, Lean v4.33.1 binary toolchain).**
 Same experiments, with a genuinely cold first fetch:

@@ -16,7 +16,7 @@ Accepted
 The `checks.nix` flake-parts module (established in ADR-016) provides reusable CI
 quality gates for Python (pytest, mypy, ruff) and TypeScript (tsc, vitest, biome).
 The module explicitly comments `# Future: golang, rust, etc. can be added here`,
-signalling that additional language/tool checks are a natural extension point.
+signaling that additional language/tool checks are a natural extension point.
 
 Consumers using jackpkgs to manage a [Beancount](https://beancount.github.io/)
 double-entry accounting ledger need a way to run `bean-check` — the standard

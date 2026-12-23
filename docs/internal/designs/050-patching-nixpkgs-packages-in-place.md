@@ -57,7 +57,7 @@ A comment on that PR (2026-09-09) reports the test still failing in **Hydra**
 llvm 23 on aarch64-darwin either, so nothing lands in `cache.nixos.org`. A
 consumer therefore sees `510 derivations will be built, 0 fetched` — the absent
 cache and the build failure are **one bug**, not two. Any attempt to "just
-substitute around it" is chasing an artefact of the same defect.
+substitute around it" is chasing an artifact of the same defect.
 
 ### The constraint that shapes the decision
 

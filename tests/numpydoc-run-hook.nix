@@ -1,4 +1,4 @@
-# Behaviour tests for jackpkgs-numpydoc-run-hook (jackpkgs#532).
+# Behavior tests for jackpkgs-numpydoc-run-hook (jackpkgs#532).
 {pkgs}: let
   lib = pkgs.lib;
   numpydocHookLib = import ../lib/numpydoc-run-hook.nix {inherit pkgs lib;};

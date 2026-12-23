@@ -122,7 +122,9 @@
         mkdir -p $out/lib/python3.12/site-packages
         touch $out
       '';
-    computeSpec = {includeGroups ? false}:
+    computeSpec = {
+      includeGroups ? false,
+    }:
       if includeGroups
       then {_groups = true;}
       else {};

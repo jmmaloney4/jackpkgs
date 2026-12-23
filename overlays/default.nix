@@ -23,9 +23,6 @@
       mcp-ynab = super.callPackage ../pkgs/mcp-ynab {
         inherit (nvfetcherSources.mcp-ynab) src version;
       };
-      spooktacular = super.callPackage ../pkgs/spooktacular {
-        inherit (nvfetcherSources.spooktacular) src date;
-      };
       tauceti = super.callPackage ../pkgs/tauceti {
         inherit (nvfetcherSources.tauceti) src date;
         inherit (packages) tauceti-review tauceti-progress tauceti-tools;

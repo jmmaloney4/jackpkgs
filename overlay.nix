@@ -62,9 +62,6 @@ else let
     };
     pnpm_12_pinned = super.callPackage ./pkgs/pnpm {};
     seedtool-cli = super.callPackage ./pkgs/seedtool-cli {};
-    spooktacular = super.callPackage ./pkgs/spooktacular {
-      inherit (nvfetcherSources.spooktacular) src date;
-    };
     tauceti = super.callPackage ./pkgs/tauceti {
       inherit (nvfetcherSources.tauceti) src date;
       inherit (allPackages) tauceti-review tauceti-progress tauceti-tools;

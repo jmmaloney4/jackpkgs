@@ -357,12 +357,13 @@ in {
         build = projectBuild;
       };
 
-      envs = lib.mapAttrs (name: p:
-        mkLeanEnv {
-          inherit name;
-          inherit (p) src artifactHash coverageExclude;
-        })
-      config.jackpkgs.lean.projects;
+      envs =
+        lib.mapAttrs (name: p:
+          mkLeanEnv {
+            inherit name;
+            inherit (p) src artifactHash coverageExclude;
+          })
+        config.jackpkgs.lean.projects;
     in {
       packages =
         lib.mapAttrs' (name: env: lib.nameValuePair "${name}-lean-deps" env.deps) envs
