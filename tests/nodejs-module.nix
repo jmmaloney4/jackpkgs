@@ -139,6 +139,53 @@ in {
     expected = true;
   };
 
+  # A `file:` / `link:` target is relative to the package that declares it.
+  # `packages/app` declaring `file:../../vendor/dep` is `vendor/dep` under the
+  # project root: the install source holds it (and not its siblings), and
+  # evaluation does not refuse the `..`. (seven: deploy/platform/cnpg declares
+  # `file:../backup/sdks/b2`.)
+  testPnpmInstallSourceResolvesFileDepRelativeToPackage = let
+    helpers = import ../lib/nodejs-helpers.nix {inherit lib;};
+    fromYAML = f: builtins.fromJSON (builtins.readFile (lib.removeSuffix ".yaml" (toString f) + ".json"));
+    src = helpers.nodejs.mkPnpmInstallSource {
+      projectRoot = ./fixtures/nodejs-pnpm-file-deps;
+      inherit fromYAML;
+    };
+  in {
+    expr = {
+      hasDep = builtins.pathExists (src + "/vendor/dep/package.json");
+      hasDepSources = builtins.pathExists (src + "/vendor/dep/index.js");
+      hasManifest = builtins.pathExists (src + "/packages/app/package.json");
+      hasUnrelated = builtins.pathExists (src + "/vendor/unrelated/notes.txt");
+    };
+    expected = {
+      hasDep = true;
+      hasDepSources = true;
+      hasManifest = true;
+      hasUnrelated = false;
+    };
+  };
+
+  # The nodeModules derivation of the same tree evaluates (it threw before).
+  testNodeModulesEvaluatesWithFileDepOutsidePackage = {
+    expr = lib.hasSuffix ".drv" (evalNodeModulesDrv ./fixtures/nodejs-pnpm-file-deps);
+    expected = true;
+  };
+
+  # A target that leaves the project root cannot be in any fileset: refuse it
+  # at evaluation instead of building from a source that lacks it.
+  testPnpmInstallSourceRefusesFileDepOutsideRoot = let
+    helpers = import ../lib/nodejs-helpers.nix {inherit lib;};
+    fromYAML = f: builtins.fromJSON (builtins.readFile (lib.removeSuffix ".yaml" (toString f) + ".json"));
+  in {
+    expr = helpers.nodejs.mkPnpmInstallSource {
+      projectRoot = ./fixtures/nodejs-pnpm-file-deps/escape;
+      inherit fromYAML;
+    };
+    expectedError.type = "ThrownError";
+    expectedError.msg = "leaves the workspace root";
+  };
+
   # #449: auditTmpdir is skipped (it dominates fixup and guards nothing in a
   # pnpm tree), but fixup itself still runs, so patchShebangs and the ADR-047
   # noBrokenSymlinks guard stay in force.
