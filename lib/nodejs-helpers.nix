@@ -267,11 +267,34 @@ in {
     # Narrow `projectRoot` to the files that key `pnpmDeps` / `node_modules`, so
     # unrelated repository edits do not rebuild the pinned install trees
     # (jackpkgs#528).
+    #
+    # `projectRoot` is a path, a string such as `inputs.self.outPath`, or a
+    # lib.sources value (`lib.cleanSource`, `lib.fileset.toSource`, ...). A
+    # lib.sources value's filter still applies to the files listed above;
+    # `extraFileset` paths are relative to the unfiltered tree and are added
+    # regardless.
     mkPnpmInstallSource = {
       projectRoot,
       fromYAML,
       extraFileset ? lib.fileset.empty,
     }: let
+      # lib.fileset takes only real paths, so split projectRoot into the path
+      # it is rooted at and, for lib.sources values, the filter over it.
+      filtered = projectRoot._isLibCleanSourceWith or false;
+      toRealPath = p:
+        if builtins.isPath p
+        then p
+        else let
+          str = "${p}";
+        in
+          # pathExists realizes the string's context, which /. cannot carry.
+          assert builtins.pathExists str; /. + builtins.unsafeDiscardStringContext str;
+      root = toRealPath (
+        if filtered
+        then projectRoot.origSrc
+        else projectRoot
+      );
+      # Reads go through projectRoot itself, so discovery sees the filtered tree.
       pathUnder = rel: projectRoot + "/${rel}";
       exists = rel: builtins.pathExists (pathUnder rel);
       workspacePackages = discoverPnpmPackages {
@@ -327,14 +350,21 @@ in {
         ++ packageJsonRelPaths
         ++ patchPaths
         ++ lib.filter exists localFileDepPaths;
-      merged = lib.fileset.unions (
-        map (rel: lib.fileset.maybeMissing (pathUnder rel)) relativePaths
-        ++ [extraFileset]
+      installFiles = lib.fileset.unions (
+        map (rel: lib.fileset.maybeMissing (root + "/${rel}")) relativePaths
       );
+      narrowed =
+        if filtered
+        then
+          lib.fileset.intersection installFiles (lib.fileset.fromSource (lib.cleanSourceWith {
+            src = root;
+            inherit (projectRoot) filter;
+          }))
+        else installFiles;
     in
       lib.fileset.toSource {
-        root = projectRoot;
-        fileset = merged;
+        inherit root;
+        fileset = lib.fileset.union narrowed extraFileset;
       };
 
     findNodeModulesBin = pathVar: storePath: ''
