@@ -1179,6 +1179,7 @@ ______________________________________________________________________
 - `git-bot-identity` — print shell exports for required `GROKBOT_GIT_*` and matching `GIT_AUTHOR_*`/`GIT_COMMITTER_*` (never touches git config; no trailer fallback)
 - `imessage-bridge` — HTTP bridge for macOS iMessage (`pkgs/imessage-bridge`; darwin only)
 - `mcp-ynab` — FastMCP server for the YNAB API (`pkgs/mcp-ynab`)
+- `openspec` — OpenSpec CLI at the latest upstream release (`pkgs/openspec`; an override of nixpkgs' `openspec` via nvfetcher, so overlay consumers get it as `pkgs.openspec`)
 - `seedtool-cli` — Gordian seed tool CLI (`pkgs/seedtool-cli`)
 - `skopeo-nix2container` — skopeo with the `nix:` transport, re-exported from the `nix2container` flake input (flake `packages` only, not `overlays.default`)
 - `tauceti` — autonomous worker for the Tau Ceti Lean library (`pkgs/tauceti`)
@@ -1199,7 +1200,7 @@ nix build .#tod
 
 ## Overlays
 
-- `overlays.default` (`overlay.nix`) — NUR-style package overlay. It does **not** platform-filter attribute names. Packages: `biome`, `codex-proxy`, `codex-proxy-rs`, `csharpier`, `dbn-cli`, `docfx`, `epub2tts`, `gawkbot`, `gemini-proxy`, `imessage-bridge`, `mcp-ynab`, `seedtool-cli`, `tauceti`, `tauceti-progress`, `tauceti-review`, `tauceti-tools`, `tod`. Reserved names `lib` / `overlays` / `modules` are not merged onto `pkgs`. It does **not** export `skopeo-nix2container` or `adr-conflict-check`.
+- `overlays.default` (`overlay.nix`) — NUR-style package overlay. It does **not** platform-filter attribute names. Packages: `biome`, `codex-proxy`, `codex-proxy-rs`, `csharpier`, `dbn-cli`, `docfx`, `epub2tts`, `gawkbot`, `gemini-proxy`, `imessage-bridge`, `mcp-ynab`, `openspec`, `seedtool-cli`, `tauceti`, `tauceti-progress`, `tauceti-review`, `tauceti-tools`, `tod`. Reserved names `lib` / `overlays` / `modules` are not merged onto `pkgs`. It does **not** export `skopeo-nix2container` or `adr-conflict-check`.
 
 ```nix
 {

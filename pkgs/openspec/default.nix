@@ -16,7 +16,7 @@
 # Delete this package when nixpkgs ships >= the nvfetcher version.
 let
   version' = lib.removePrefix "v" version;
-  pnpmDepsHash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+  pnpmDepsHash = "sha256-bCwlK8iB0dJxugnc4DQWBmWtet9RjSvXtfzBDuCfYMw=";
 in
   openspec.overrideAttrs (old: {
     version = version';
