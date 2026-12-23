@@ -169,10 +169,10 @@ The module SHALL declare `jackpkgs.checks.rust.enable` defaulting to the value o
 - **WHEN** `flakeModules.checks` is imported, `jackpkgs.checks.enable = false` and `jackpkgs.rust.enable = true`
 - **THEN** `checks.<system>.rust-clippy` exists
 
-#### Scenario: Old clippy option paths no longer exist
+#### Scenario: Old clippy option paths keep working
 
 - **WHEN** a consumer sets `jackpkgs.rust.clippy.enable`, `jackpkgs.rust.clippy.denyWarnings` or `jackpkgs.rust.clippy.noiseNames`
-- **THEN** evaluation fails with an undefined-option error, and `jackpkgs.checks.rust.clippy.{enable,denyWarnings}` and `jackpkgs.checks.rust.noiseNames` are the accepted paths
+- **THEN** evaluation succeeds and the setting takes effect as the corresponding `jackpkgs.checks.rust.clippy.{enable,denyWarnings}` or `jackpkgs.checks.rust.noiseNames` value (an alias; flake-parts offers no warning), and setting both the old and the new path to different values is an evaluation error from the module system
 
 ### Requirement: Check outputs and source cut
 

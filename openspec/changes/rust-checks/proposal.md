@@ -15,7 +15,7 @@ What `modules/flake-parts/rust.nix` (ADR-053) does today:
 
 Numbered decisions D1 to D8 are in `design.md`.
 
-- **Options home (D4).** `rust.nix` declares `jackpkgs.checks.rust.{enable,noiseNames,clippy.{enable,denyWarnings,extraArgs},test.{enable,extraArgs}}` and per-system `{buildInputs,nativeBuildInputs,env}`. `checks.nix` is untouched, and the Rust checks are not gated by `jackpkgs.checks.enable`, because `flakeModules.rust` is self-contained. `jackpkgs.rust.clippy.{enable,denyWarnings,noiseNames}` move with no alias (no warning is possible in flake-parts); consumers are grepped before merge.
+- **Options home (D4).** `rust.nix` declares `jackpkgs.checks.rust.{enable,noiseNames,clippy.{enable,denyWarnings,extraArgs},test.{enable,extraArgs}}` and per-system `{buildInputs,nativeBuildInputs,env}`. `checks.nix` is untouched, and the Rust checks are not gated by `jackpkgs.checks.enable`, because `flakeModules.rust` is self-contained. `jackpkgs.rust.clippy.{enable,denyWarnings,noiseNames}` move behind a `lib.mkAliasOptionModule` per leaf, because seven sets `jackpkgs.rust.clippy.enable = false` today (`nix/rust.nix:16`); flake-parts has no `warnings` sink, so the alias is silent and a follow-up deletes it once seven migrates.
 - **New `rust-test` check, default off (D4, D7).** One `cargo test --workspace` derivation, with `test.extraArgs` appended last so libtest arguments are written with `--`.
 - **Shared `noiseNames` source cut (D6).** Clippy and test both use the 053 positive-allowlist source; editing a member `CHANGELOG.md` does not re-key either.
 - **Per-member `rust-version` guard (D5).** Each member's `rust-version` is resolved, honouring `rust-version.workspace = true`, and evaluation refuses when the maximum exceeds the toolchain rustc. The checks never pass `--ignore-rust-version`.
@@ -26,7 +26,7 @@ Numbered decisions D1 to D8 are in `design.md`.
 Explicitly NOT in this change:
 
 - **`rust-fmt` (D2).** `checks.treefmt` already gates it; issue #374's `checks.rust.fmt` line is answered "defer to treefmt".
-- **`invocations` (D3).** Fog until zeus adopts `jackpkgs.rust`.
+- **`invocations` (D3).** Designed in the stacked change `rust-units` (families and lanes), which keeps the same check names; this change implements only the single `--workspace` command.
 - **A deps-only artifact layer (D1).** Fog until a consumer measures a need.
 
 ## Capabilities
@@ -44,7 +44,7 @@ None. ADR-053 gets a one-line cross-link, and a new ADR-055 is written at accept
 - Module: `modules/flake-parts/rust.nix` only (`checks.nix` is untouched).
 - Library and tests: `lib/rust-workspace.nix`, `tests/rust-workspace.nix`, `tests/rust-module.nix`, `tests/rust-fixture.nix`, and `tests/fixtures/rust/workspace` (failing-clippy and failing-test variants).
 - Docs: `README.md`; ADR-055 (new, accepted on merge) with a cross-link line in `docs/internal/designs/053-rust-flake-module.md`.
-- Consumers: no known one. seven#608 has no Rust today and has not adopted, and zeus does not use `jackpkgs.rust` (it has its own `nix/lib/fenix-rust-platform.nix`, crane and the ADR-359 seed system; ADR-053 lists its migration as not done). The option move without an alias is safe only if the pre-merge consumer grep finds none.
+- Consumers: seven consumes `jackpkgs.rust` today (`nix/rust.nix:12-23`, `clippy.enable = false`, its own hand-written `checks.rust-clippy` because its build.rs needs protoc and `SQLX_OFFLINE`), so it is the first adopter of the per-system inputs and `env` and the one that must migrate off `jackpkgs.rust.clippy.*`. Zeus does not use `jackpkgs.rust` (own `nix/lib/fenix-rust-platform.nix`, crane and the ADR-359 seed system; ADR-053 lists its migration as not done). Garden does not either (crane, `nix/ergon-rs.nix`).
 - CI cost: jackpkgs `nix` CI runs on the `["self-hosted","heavy"]` runners; the fixture stays small and `test.enable` defaults to false.
 
 `design.md` holds both designs (per-check derivations versus one derivation sharing a target directory), the decisions D1 to D8, the invalid-configuration tiers, and the fog items.
