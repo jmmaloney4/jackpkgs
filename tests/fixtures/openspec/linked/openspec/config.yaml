@@ -1,0 +1,5 @@
+schema: spec-driven
+presets:
+  - repo: https://example.invalid/fixtures/openspec-presets.git
+    sha: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    use: [fixture]

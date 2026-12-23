@@ -168,6 +168,7 @@ This flake exposes reusable flake-parts modules under `inputs.jackpkgs.flakeModu
 - `lsp` — optional lightweight LSP servers on the composed devShell PATH.
 - `lean` — Nix-built Lean 4 toolchains, dependency closures (with Nix-provided precompiled Mathlib) and sandboxed `lake build` packages; see [Lean projects](#lean-projects).
 - `rust` — cargo workspace builds: fenix toolchain platform, one shared vendored dependency tree, per-crate packages, a clippy check and a devshell fragment; see [Rust workspaces](#rust-workspaces).
+- `openspec` — opt-in `checks.openspec-validate` for a repo's `openspec/` directory, with OpenSpec presets validated offline; see [OpenSpec validation](#openspec-validation).
 
 Loaded only via `flakeModules.default` (files exist; no named `flakeModules.<name>`):
 
@@ -210,6 +211,7 @@ flake-parts.lib.mkFlake { inherit inputs; } {
     inputs.jackpkgs.flakeModules.lsp
     inputs.jackpkgs.flakeModules.lean
     inputs.jackpkgs.flakeModules.rust
+    inputs.jackpkgs.flakeModules.openspec
   ];
 }
 ```
@@ -632,6 +634,13 @@ back.
   - Per-system options: `jackpkgs.rust.toolchain.{cargo, rustc, clippy, rustfmt, rust-analyzer, rust-src}` (defaults: fenix stable).
   - Outputs: `packages.<crate>`, `packages.cargo-vendor-dir`, `checks.rust-clippy`, `jackpkgs.outputs.{rustPlatform, rustWorkspaceSrc, rustCargoDeps, rustDevShell}`.
 
+- openspec (`flakeModules.openspec`, `modules/flake-parts/openspec.nix`; also in `flakeModules.default`)
+
+  - `checks.openspec-validate` for a repo's `openspec/` directory, and the OpenSpec CLI in the devshell. See [OpenSpec validation](#openspec-validation) and ADR-054.
+  - Top-level options under `jackpkgs.openspec`: `enable` (bool, default `false`), `root` (path, default `jackpkgs.projectRoot`; the directory that holds `openspec/`), `presets.<repo-url>.{src, rev}`.
+  - Per-system option: `jackpkgs.openspec.package` (default: jackpkgs' OpenSpec).
+  - Outputs: `checks.openspec-validate`, `jackpkgs.outputs.openspecDevShell`.
+
 - lean (`flakeModules.lean`, `modules/flake-parts/lean.nix`)
 
   - Imports `lean-recipes.nix` (see [internal companion modules](#flake-parts-modules)) for `just lean-toolchain-fetch <version>`.
@@ -964,6 +973,35 @@ jackpkgs.checks.python.numpydoc = {
 - `jackpkgs.outputs.rustPlatform` is the toolchain platform (`makeRustPlatform` over `jackpkgs.rust.toolchain`, with nixpkgs' `cargoUseSystemLibs` opted out so `aws-lc-sys`/rustls builds keep working). Use it with `jackpkgs.outputs.rustCargoDeps` and `rustWorkspaceSrc` for builds the module does not describe.
 - The devshell carries cargo, rustc, clippy, rustfmt and rust-analyzer. With `devshell.vendoredSources = "git"` (default) it also writes a generated, marker-guarded `<workspace>/.cargo/config.toml` replacing the `Cargo.lock` git sources with the vendor tree, so bare `cargo` and Nix compile the same git dependencies; `"all"` replaces crates.io too (offline, `cargo add` stops resolving). Add `.cargo/` to `.gitignore`; a hand-written `.cargo/config.toml` is never overwritten. If `jackpkgs.lsp.rust.enable` is also set, set `toolchain.rust-analyzer = null` or one of them is redundant.
 - Images: use `container` (`jackpkgs.images.images.<name>.packages = [ config.packages.broker ]`); this module adds no image abstraction.
+
+### OpenSpec validation
+
+`jackpkgs.openspec` replaces the `openspec-check.sh` each repo used to copy (ADR-054). Opt-in; only `openspec/` is the check's source, so other edits do not rebuild it.
+
+```nix
+{
+  inputs.openspec-presets = {
+    url = "github:room-of-requirement/openspec-presets";  # private: see below
+    flake = false;
+  };
+
+  # in the flake-parts module
+  jackpkgs.openspec = {
+    enable = true;
+    # root = ./.;  # the directory that holds openspec/ (default: jackpkgs.projectRoot)
+    presets."https://github.com/room-of-requirement/openspec-presets" = {
+      src = inputs.openspec-presets;
+      rev = inputs.openspec-presets.rev;
+    };
+  };
+}
+```
+
+- `checks.openspec-validate` refuses, with a message naming the cause: a missing `schema: spec-driven`; a `presets:` link in `openspec/config.yaml` with no `presets` entry here (the URL must be spelled exactly as in config.yaml); a config.yaml `sha` that differs from `rev`; a CLI older than 2.4.0 when presets are linked (2.2.0 and 2.3.0 ignore `presets:` silently); anything `openspec validate --all --strict` or `--archived` rejects. Negative controls (a requirement without SHALL/MUST, an archived change with an unchecked task, a sha mismatch) prove the validator is looking at something.
+- Presets are validated offline: the check puts `src` where the CLI looks for the collection. The CLI trusts that directory's name, which is why `rev` must equal config.yaml's `sha`. After `openspec preset update`, bump the flake input to the same commit (`nix flake update openspec-presets`).
+- A flake input for a private repository needs git credentials wherever the flake is evaluated: CI must carry a token that can read it (for example `access-tokens = github.com=<token>` in `NIX_CONFIG`), which the runner image or the workflow has to provide.
+- A `path:` preset link in config.yaml is refused; link by `repo` and `sha`.
+- The module needs `flakeModules.pkgs`, `project-root` and `shell` (all in `flakeModules.default`) when imported a la carte.
 
 ### Lean projects
 

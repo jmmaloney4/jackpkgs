@@ -895,6 +895,9 @@
             rust-module = import ./tests/rust-module.nix {
               inherit lib inputs;
             };
+            openspec-module = import ./tests/openspec-module.nix {
+              inherit lib inputs;
+            };
             helm-chart = import ./tests/helm-chart.nix {
               inherit lib pkgs;
             };
@@ -990,6 +993,15 @@
           // lib.mapAttrs' (name: drv: lib.nameValuePair "rust-fixture-${name}" drv) (
             import ./tests/rust-fixture.nix {
               inherit inputs lib pkgs system;
+            }
+          )
+          # jackpkgs.openspec: the check script run against fixtures (every
+          # refusal, the pass cases with the real CLI) and `checks.openspec-validate`
+          # as a consumer gets it (ADR-054). Individual so a failure names its concern.
+          // lib.mapAttrs' (name: drv: lib.nameValuePair "openspec-${name}" drv) (
+            import ./tests/openspec-check.nix {
+              inherit inputs lib pkgs system;
+              openspec = allPackages.openspec;
             }
           )
           # The shared NixOS module set instantiated with every module enabled

@@ -23,6 +23,7 @@
       lean = import ./lean.nix {jackpkgsInputs = inputs;};
       author-gate = import ./author-gate.nix {jackpkgsInputs = inputs;};
       rust = import ./rust.nix {jackpkgsInputs = inputs;};
+      openspec = import ./openspec.nix {jackpkgsInputs = inputs;};
     };
   };
 }
