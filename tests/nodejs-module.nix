@@ -168,7 +168,7 @@ in {
       prerelease = helpers.nodejs.pnpmPinFromPackageJson ./fixtures/nodejs-pnpm-pin-prerelease/package.json;
     };
     expected = {
-      pinned = "12.24.0";
+      pinned = "12.30.1";
       missingFile = null;
       noField = null;
       prerelease = "11.0.0-rc.3";
@@ -212,7 +212,7 @@ in {
   in {
     expr = {
       failsOnMismatch = lib.hasInfix "exit 1" check.drvAttrs.buildCommand;
-      namesPin = lib.hasInfix "pnpm@12.24.0" check.drvAttrs.buildCommand;
+      namesPin = lib.hasInfix "pnpm@12.30.1" check.drvAttrs.buildCommand;
       noCheckWithoutPin = perSystem.checks ? pnpm-version-pin;
     };
     expected = {
@@ -223,7 +223,7 @@ in {
   };
 
   # jackpkgs#pnpm-override: with `pnpmPackage = packages.pnpm_12_pinned` the
-  # fixture's `packageManager: pnpm@12.24.0` pin equals the package's version,
+  # fixture's `packageManager: pnpm@12.30.1` pin equals the package's version,
   # so the check is the passing (`touch $out`) branch. Positive control for
   # testPnpmVersionPinCheck above, which asserts the failing branch against
   # the default pnpm_11 on the same fixture.
@@ -256,7 +256,7 @@ in {
       passes = !(lib.hasInfix "exit 1" check.drvAttrs.buildCommand);
     };
     expected = {
-      pinnedVersion = "12.24.0";
+      pinnedVersion = "12.30.1";
       passes = true;
     };
   };

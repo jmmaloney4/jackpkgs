@@ -506,7 +506,7 @@ back.
     - `pnpmInstallExtraFileset` (`types.raw`, a `lib.fileset` value; default `null`, which adds nothing) - extra files merged into the narrowed install source. Set it when pnpm reads other repository files during install, such as lifecycle scripts or a pnpmfile that imports local modules -- top-level option
     - `package` (package, default `config.jackpkgs.pkgs.nodejs_24`) - Node.js derivation -- per-system option
     - `pnpmPackage` (package, default `config.jackpkgs.pkgs.pnpm_11`) - pnpm derivation -- per-system option
-  - pnpm 12 is opt-in, not the default (switching changes every consumer's `pnpmDepsHash`, and the hash differs per pnpm major). Recipe: `perSystem = { pkgs, ... }: { jackpkgs.nodejs.pnpmPackage = pkgs.pnpm_12; };`, then refresh `pnpmDepsHash` and set `packageManager` to `pnpm@${pkgs.pnpm_12.version}`. `checks.fixture-tests-pnpm12` runs the pnpm fixture suite against `pkgs.pnpm_12`, and `checks.fixture-tests-pnpm12-pinned` against `pnpm_12_pinned` (a newer 12.x, for consumers whose `packageManager` pin is ahead of nixpkgs).
+  - pnpm 12 is opt-in, not the default (switching changes every consumer's `pnpmDepsHash`, and the hash differs per pnpm major). Recipe: `perSystem = { pkgs, ... }: { jackpkgs.nodejs.pnpmPackage = pkgs.pnpm_12; };`, then refresh `pnpmDepsHash` and set `packageManager` to `pnpm@${pkgs.pnpm_12.version}`. `checks.fixture-tests-pnpm12` runs the pnpm fixture suite against `pkgs.pnpm_12`, and `packages.<system>.fixture-tests-pnpm12-pinned` (deliberately not a check: 40-60 min cold per system) runs it against `pnpm_12_pinned` (a newer 12.x, for consumers whose `packageManager` pin is ahead of nixpkgs); run `nix build .#fixture-tests-pnpm12-pinned` when bumping `pkgs/pnpm/12.json`.
   - pnpm 11 narrows `.npmrc` support to auth and registry settings and uses the newer `allowBuilds` flow for dependency scripts.
   - Outputs:
     - `jackpkgs.outputs.nodeModules` - derivation containing `node_modules/`
@@ -1179,7 +1179,7 @@ ______________________________________________________________________
 - `git-bot-identity` — print shell exports for required `GROKBOT_GIT_*` and matching `GIT_AUTHOR_*`/`GIT_COMMITTER_*` (never touches git config; no trailer fallback)
 - `imessage-bridge` — HTTP bridge for macOS iMessage (`pkgs/imessage-bridge`; darwin only)
 - `mcp-ynab` — FastMCP server for the YNAB API (`pkgs/mcp-ynab`)
-- `pnpm_12_pinned` — pnpm 12.x newer than nixpkgs' `pnpm_12`, built from upstream at the version in `pkgs/pnpm/12.json` (currently 12.24.0). Opt-in: `jackpkgs.nodejs.pnpmPackage = jackpkgs.packages.${system}.pnpm_12_pinned` (or `pkgs.pnpm_12_pinned` via the overlay), with `packageManager` pinned to its `.version`. Bump with `pkgs/pnpm/update.sh <version>`.
+- `pnpm_12_pinned` — pnpm 12.x newer than nixpkgs' `pnpm_12`, built from upstream at the version in `pkgs/pnpm/12.json` (currently 12.30.1). Opt-in: `jackpkgs.nodejs.pnpmPackage = jackpkgs.packages.${system}.pnpm_12_pinned` (or `pkgs.pnpm_12_pinned` via the overlay), with `packageManager` pinned to its `.version`. Bump with `pkgs/pnpm/update.sh <version>`.
 - `seedtool-cli` — Gordian seed tool CLI (`pkgs/seedtool-cli`)
 - `skopeo-nix2container` — skopeo with the `nix:` transport, re-exported from the `nix2container` flake input (flake `packages` only, not `overlays.default`)
 - `spooktacular` — macOS VM manager using Virtualization.framework (`pkgs/spooktacular`; darwin only)

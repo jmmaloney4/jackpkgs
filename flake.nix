@@ -377,7 +377,7 @@
             workspace-glob = "sha256-90OkzjIFr/JnjBBxdpM2sT185Yk+gWlLaxZ+eb64LDQ=";
             vitest = "sha256-yH7xEN76iS36dAxCIe/tEftpjMNqGU4Bg2PMoyOl/rw=";
           };
-          # pnpm_12_pinned (pkgs/pnpm/12.json, currently 12.24.0).
+          # pnpm_12_pinned (pkgs/pnpm/12.json, currently 12.30.1).
           pnpm12Pinned = {
             simple = "sha256-n4e7Zxkp2N6iOT7+nIbZiOnuL8UBt1mt0sN/4oBu9O0=";
             workspace-basic = "sha256-UX0IW2dJLNs0KFYhuldB1ITAcBjYK7PVTfSPgZMn1YM=";
@@ -737,7 +737,12 @@
         # nvfetcher output is tracked (Nix needs it) but generated; never hand-format it.
         jackpkgs.fmt.excludes = ["_sources/**"];
 
-        packages = flakePackages;
+        # fixture-tests-pnpm12-pinned is a package, not a check: it compiles pnpm
+        # from source and rebuilds every fixture's pnpm store (40-60 min cold per
+        # system), too slow for `nix flake check`. Deliberately NOT in
+        # `flakePackages`, so tests/packages-build.nix does not turn it back into
+        # a check. Run: nix build .#fixture-tests-pnpm12-pinned
+        packages = flakePackages // {fixture-tests-pnpm12-pinned = fixtureTestsPnpm12PinnedCheck;};
 
         devShells.default = pkgs.mkShell {
           inputsFrom = [
@@ -915,7 +920,6 @@
           {
             fixture-tests = fixtureTestsCheck;
             fixture-tests-pnpm12 = fixtureTestsPnpm12Check;
-            fixture-tests-pnpm12-pinned = fixtureTestsPnpm12PinnedCheck;
           }
           # ADR script-behaviour tests stay as individual checks.
           // lib.mapAttrs' (name: drv: lib.nameValuePair "adr-${name}" drv) (
