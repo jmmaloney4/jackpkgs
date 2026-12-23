@@ -71,6 +71,15 @@ CLI ignores it.
   does about the same concern. The `rules.proposal` entry in `config.yaml` now
   says so; it is advisory, like all rules. A pilot lesson for design 054 and for
   zeus's rules: add "state what already covers this concern, with the file".
+- **A negative from a weak instrument shipped as a decision.** The first
+  revision said "no known consumer of `jackpkgs.rust.clippy.*`, so move it with
+  no alias", resting on a GitHub code search that returned 0 hits. Reading
+  seven's `nix/rust.nix` (done for the follow-up `rust-units` change) showed it
+  sets `jackpkgs.rust.clippy.enable = false`. The search could not have shown a
+  positive for an index that does not cover those repos, so it measured nothing
+  (the same lesson as the treefmt miss above: enumerate the consumers by
+  reading them). OpenSpec had no way to flag this; it validates format, not
+  claims about other repositories.
 - Needing both a `proposal.md` "Capabilities" section and spec deltas is
   ceremony for a single-capability change. It is cheap, and the validator
   insists on the deltas, so it was followed.

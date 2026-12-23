@@ -107,13 +107,19 @@ Jack can overrule any of these on the PR.
   per-system `{buildInputs,nativeBuildInputs,env}` (accepted duplication with
   `crates.<n>.extraArgs`). `clippy.extraArgs` goes before the `-- -D warnings`
   tail; `test.extraArgs` is last, so libtest arguments need an explicit `--`.
-  `jackpkgs.rust.clippy.{enable,denyWarnings,noiseNames}` move with no alias:
-  flake-parts has no `warnings` option, so `mkRenamedOptionModule` would warn
-  nobody (F3) and an alias that never warns is tolerated forever. ADR-053 is
-  Proposed and a code search for old paths found no consumer (a weak
-  instrument), so a task greps consumers (seven#608, zeus) before merge and adds
-  an alias only if one is found. Test default false deviates from python's
-  pytest default of true (cost, sandbox limits).
+  `jackpkgs.rust.clippy.{enable,denyWarnings,noiseNames}` move, with a
+  `lib.mkAliasOptionModule` per leaf: seven already consumes `jackpkgs.rust` and
+  sets `jackpkgs.rust.clippy.enable = false` (seven `nix/rust.nix:12-23`), so
+  removing the paths would break its evaluation. flake-parts has no `warnings`
+  option (F3), so the alias is silent; it is therefore a tolerated state with an
+  exit: a task migrates seven to the new path and a follow-up deletes the alias.
+  (The first draft said "no known consumer"; that was wrong, found while
+  reading seven for the `rust-units` change.) Seven's own comment also
+  supplies the evidence for per-system `buildInputs`/`nativeBuildInputs`/`env`:
+  its build.rs needs `protoc` and `SQLX_OFFLINE`, which is why it disabled the
+  module's gate (`nix/rust.nix:8-10`) and runs its own `checks.rust-clippy`
+  (`nix/rust.nix:163-169`). Test default false deviates from python's pytest
+  default of true (cost, sandbox limits).
 - **D5: tiered invalid configurations**, next section.
 - **D6: source cut.** Both checks use the 053 allowlist source: root
   `Cargo.toml` and `Cargo.lock`, member directories minus `noiseNames` files,
@@ -171,8 +177,13 @@ Written down, not built, not even as a seam:
 - Deps-only artifact layer. Trigger: a consumer measures check wall time or
   cache misses that justify it.
 - `invocations` (feature families, per-family package sets, per-crate
-  granularity as one invocation per crate). Trigger: zeus adopts
-  `jackpkgs.rust`, blocked on the vendor-patch hook in ADR-053.
+  granularity as one invocation per crate). **Designed in the stacked change
+  `rust-units`** (families, and lanes for garden's postgres run), not built
+  here: zeus needs families (cargo-families.toml) and can reach them through
+  pure functions without enabling this module, garden needs a test lane, seven
+  a feature contract. This change's single `--workspace` command is the implicit
+  `workspace` family there, so the check names `rust-clippy` and `rust-test` do
+  not change.
 - nextest. `extraArgs` cannot swap the program. Trigger: a second consumer
   wants it.
 - Automatic treefmt edition. Trigger: a consumer with a mixed-edition workspace
