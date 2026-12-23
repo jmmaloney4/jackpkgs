@@ -63,10 +63,10 @@ The module SHALL accept `jackpkgs.rust.standalone.<package> = { reason; check; }
 - **WHEN** no family is declared and `standalone.py-ext` names a workspace member
 - **THEN** the argv of the implicit `workspace` family is `--workspace --exclude py-ext`, the command line of its clippy check contains it, and `py-ext` is still checked by `rust-clippy-py-ext`
 
-#### Scenario: An empty reason is unspellable
+#### Scenario: An empty reason is refused
 
 - **WHEN** a consumer sets `jackpkgs.rust.standalone.py-ext = ""` or `{ reason = ""; }`
-- **THEN** evaluation fails with an option-type error at `jackpkgs.rust.standalone.py-ext`
+- **THEN** evaluation fails with a message naming `py-ext` and saying a reason is required
 
 #### Scenario: A standalone name and a family name cannot collide
 
