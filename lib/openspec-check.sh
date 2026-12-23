@@ -137,6 +137,10 @@ check_project() { # <project root>
 
   if [ ${#links[@]} -gt 0 ]; then
     have=$(openspec --version) || die "cannot run 'openspec --version'"
+    # GNU sort -V orders a digit-leading string before any other, so a prefixed
+    # `v2.3.0` would pass the floor below. Refuse what is not a bare version.
+    [[ $have =~ ^[0-9]+(\.[0-9]+)*([-+.][0-9A-Za-z.+-]*)?$ ]] ||
+      die "cannot read a bare version from 'openspec --version' (got '$have'); need >= 2.4.0 when presets are linked"
     # sort -C succeeds iff the two lines are already in ascending version order.
     printf '2.4.0\n%s\n' "$have" | sort -V -C ||
       die "openspec $have ignores 'presets:' in config.yaml silently; need >= 2.4.0"

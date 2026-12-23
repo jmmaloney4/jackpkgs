@@ -108,6 +108,9 @@ in {
   refuses-presets-not-a-list = refuses "presets-not-a-list" (lenient "2.4.2") "${project "presets-not-a-list" "schema: spec-driven\npresets: nope\n"}" "cannot read 'presets'";
   refuses-old-cli-2-3 = refuses "old-cli-2.3" (lenient "2.3.0") "${preset} ${fixtures}/linked" "ignores 'presets:'";
   refuses-old-cli-2-2 = refuses "old-cli-2.2" (lenient "2.2.0") "${preset} ${fixtures}/linked" "need >= 2.4.0";
+  # A prefixed version would sort after 2.4.0 and slip past the floor.
+  refuses-prefixed-version = refuses "prefixed-version" (lenient "v2.3.0") "${preset} ${fixtures}/linked" "cannot read a bare version";
+
   # The floor binds only when presets are linked, so repos roll out one at a
   # time: an old CLI over an unlinked project gets as far as the controls.
   old-cli-unlinked-reaches-controls = refuses "old-cli-unlinked" (lenient "2.2.0") "${fixtures}/plain" "negative control passed, expected refusal";
