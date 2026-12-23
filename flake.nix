@@ -190,6 +190,9 @@
           # };
           openspec = pkgs.callPackage ./pkgs/openspec {
             inherit (nvfetcherSources.openspec) src version;
+            # Explicit: `callPackage` resolves arguments against the *final* set, so the
+            # implicit `openspec` argument is this very package (infinite recursion).
+            openspec = pkgs.openspec;
           };
           pirateface = pkgs.callPackage ./pkgs/pirateface {
             inherit (nvfetcherSources.pirateface) src version;
