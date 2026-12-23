@@ -29,6 +29,10 @@
 # Then negative controls: each broken fixture built here must be refused, or a
 # pass above could mean the validator looked at nothing.
 set -euo pipefail
+# Without this, `set -e` is dropped inside command substitutions, so a half-built
+# `$(fixture ...)` would return 0 and a negative control could be refused (or
+# pass) for the wrong reason.
+shopt -s inherit_errexit
 
 die() {
   echo "openspec-check: $*" >&2
