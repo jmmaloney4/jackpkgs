@@ -16,7 +16,7 @@
 #   could not downcast root node to language biome_js_syntax::JsLanguage
 #
 # 2.5.4 is the latest release with suspected fixes. Delete when nixpkgs ships >= 2.5.4.
-# See ADR-044 for the general pattern.
+# See ADR-057 for the general pattern.
 rustPlatform.buildRustPackage rec {
   pname = "biome";
   version = "2.5.4";

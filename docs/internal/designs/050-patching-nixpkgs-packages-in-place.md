@@ -15,7 +15,7 @@ Retired 2026-11-20: upstream nixpkgs#552246 (merged 2026-09-20) is in nixpkgs re
 
 ## Context
 
-ADR 044 covers one half of "nixpkgs is wrong for us": a package is **too old**,
+ADR 057 covers one half of "nixpkgs is wrong for us": a package is **too old**,
 so jackpkgs ships a newer standalone derivation under `pkgs/<name>/`. It says
 nothing about the other half — a package at the **right version** that is
 **broken for us**, where the correct fix already exists upstream but has not
@@ -67,9 +67,9 @@ on **Linux too**, invalidating every cached path downstream of it, to fix a test
 that only fails on darwin. Upstream can afford to be unconditional because Hydra
 rebuilds the world; jackpkgs consumers cannot.
 
-### Delivery is not automatic, contrary to ADR 044
+### Delivery is not automatic, contrary to ADR 057
 
-ADR 044 asserts overrides reach consumers "simultaneously through the overlay".
+ADR 057 asserts overrides reach consumers "simultaneously through the overlay".
 That does not hold today. The principal consumer, `garden`, applies **no**
 jackpkgs overlay at all — verified: no match for `jackpkgs.overlays` anywhere in
 its tree, and its overlay list (`nixfiles/default.nix`) does not include one. It
@@ -107,7 +107,7 @@ jackpkgs MAY patch an existing nixpkgs package in place. When it does:
 In scope: correcting a package jackpkgs' pinned nixpkgs gets wrong, where a fix
 exists upstream but is unmerged.
 
-Out of scope: version bumps (ADR 044); carrying features nixpkgs has rejected;
+Out of scope: version bumps (ADR 057); carrying features nixpkgs has rejected;
 anything intended to be permanent.
 
 ## Consequences
@@ -168,10 +168,10 @@ anything intended to be permanent.
   which applies no jackpkgs overlay at all.
 - Why not chosen: conflates two hazard classes in one attribute.
 
-### Alternative C — Standalone derivation under `pkgs/`, per ADR 044
+### Alternative C — Standalone derivation under `pkgs/`, per ADR 057
 
 - Pros: matches existing precedent.
-- Cons: ADR 044's pattern replaces a package *by name* (`pkgs.biome`). llvm is
+- Cons: ADR 057's pattern replaces a package *by name* (`pkgs.biome`). llvm is
   consumed through a scope whose internal references must also update; a
   standalone `pkgs/llvm` would not be what `llvmPackages_23.lld` builds against.
 - Why not chosen: wrong shape for a scoped package set, and copying llvm's
@@ -253,8 +253,8 @@ consumer's overlay entry. Nothing else references it.
 
 - Supersedes ADR 025 (*Overlay Package Patching Pattern*), an abandoned stub
   whose "related PR" link points at an unrelated merged PR.
-- Complements ADR 044 (*Nixpkgs Package Override Pattern*): 044 replaces a
-  package that is too **old**; 049 patches one that is **broken**. 044's claim
+- Complements ADR 057 (*Nixpkgs Package Override Pattern*): 057 replaces a
+  package that is too **old**; 049 patches one that is **broken**. 057's claim
   that overrides reach consumers "simultaneously through the overlay" is
   corrected here — garden applies no jackpkgs overlay.
 - Upstream: [NixOS/nixpkgs#552246](https://github.com/NixOS/nixpkgs/pull/552246)

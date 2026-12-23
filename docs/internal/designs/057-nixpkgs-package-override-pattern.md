@@ -1,4 +1,6 @@
-# ADR 044: Nixpkgs Package Override Pattern for Critical Tools
+# ADR 057: Nixpkgs Package Override Pattern for Critical Tools
+
+> Renumbered from ADR 044 (duplicate number with `044-isolated-uv2nix-env-helper.md`), #460.
 
 ## Status
 

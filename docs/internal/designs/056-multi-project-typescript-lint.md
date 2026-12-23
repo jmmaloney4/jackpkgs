@@ -1,4 +1,6 @@
-# ADR-034: Multi-Project TypeScript Lint in `just lint`
+# ADR-056: Multi-Project TypeScript Lint in `just lint`
+
+> Renumbered from ADR-034 (duplicate number with `034-devshell-composition-contract.md`), #460.
 
 ## Status
 

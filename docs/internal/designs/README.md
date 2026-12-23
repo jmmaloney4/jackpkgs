@@ -72,6 +72,9 @@ If an ADR is superseded, add cross-links in both directions.
 | 051 | [Shared NixOS / nix-darwin / Home Manager Module Conventions](051-shared-nixos-darwin-home-manager-module-conventions.md)    | Accepted   |
 | 052 | [Lake Builds with Nix-Provided Precompiled Dependencies](052-lake-builds-with-nix-prebuilt-dependencies.md)                  | Proposed   |
 | 053 | [`jackpkgs.rust` — cargo workspace builds with one shared vendor tree](053-rust-flake-module.md)                             | Proposed   |
+| 055 | [Github Packages Auth](055-github-packages-auth.md)                                                                          | Proposed   |
+| 056 | [Multi-Project TypeScript Lint in `just lint`](056-multi-project-typescript-lint.md)                                         | Proposed   |
+| 057 | [Nixpkgs Package Override Pattern for Critical Tools](057-nixpkgs-package-override-pattern.md)                               | Accepted   |
 
 ## Template
 
