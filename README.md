@@ -506,7 +506,7 @@ back.
     - `pnpmInstallExtraFileset` (`types.raw`, a `lib.fileset` value; default `null`, which adds nothing) - extra files merged into the narrowed install source. Set it when pnpm reads other repository files during install, such as lifecycle scripts or a pnpmfile that imports local modules -- top-level option
     - `package` (package, default `config.jackpkgs.pkgs.nodejs_24`) - Node.js derivation -- per-system option
     - `pnpmPackage` (package, default `config.jackpkgs.pkgs.pnpm_11`) - pnpm derivation -- per-system option
-  - pnpm 12 is opt-in, not the default (switching changes every consumer's `pnpmDepsHash`, and the hash differs per pnpm major). Recipe: `perSystem = { pkgs, ... }: { jackpkgs.nodejs.pnpmPackage = pkgs.pnpm_12; };`, then refresh `pnpmDepsHash` and set `packageManager` to `pnpm@${pkgs.pnpm_12.version}`. `checks.fixture-tests-pnpm12` runs the pnpm fixture suite against `pkgs.pnpm_12`.
+  - pnpm 12 is opt-in, not the default (switching changes every consumer's `pnpmDepsHash`, and the hash differs per pnpm major). Recipe: `perSystem = { pkgs, ... }: { jackpkgs.nodejs.pnpmPackage = pkgs.pnpm_12; };`, then refresh `pnpmDepsHash` and set `packageManager` to `pnpm@${pkgs.pnpm_12.version}`. `checks.fixture-tests-pnpm12` runs the pnpm fixture suite against `pkgs.pnpm_12`, and `packages.<system>.fixture-tests-pnpm12-pinned` (deliberately not a check: 40-60 min cold per system) runs it against `pnpm_12_pinned` (a newer 12.x, for consumers whose `packageManager` pin is ahead of nixpkgs); run `nix build .#fixture-tests-pnpm12-pinned` when bumping `pkgs/pnpm/12.json`.
   - pnpm 11 narrows `.npmrc` support to auth and registry settings and uses the newer `allowBuilds` flow for dependency scripts.
   - Outputs:
     - `jackpkgs.outputs.nodeModules` - derivation containing `node_modules/`
@@ -1180,6 +1180,7 @@ ______________________________________________________________________
 - `imessage-bridge` — HTTP bridge for macOS iMessage (`pkgs/imessage-bridge`; darwin only)
 - `mcp-ynab` — FastMCP server for the YNAB API (`pkgs/mcp-ynab`)
 - `openspec` — OpenSpec CLI at the latest upstream release (`pkgs/openspec`; an override of nixpkgs' `openspec` via nvfetcher, so overlay consumers get it as `pkgs.openspec`)
+- `pnpm_12_pinned` — pnpm 12.x newer than nixpkgs' `pnpm_12`, built from upstream at the version in `pkgs/pnpm/12.json` (currently 12.30.1). Opt-in: `jackpkgs.nodejs.pnpmPackage = jackpkgs.packages.${system}.pnpm_12_pinned` (or `pkgs.pnpm_12_pinned` via the overlay), with `packageManager` pinned to its `.version`. Bump with `pkgs/pnpm/update.sh <version>`.
 - `seedtool-cli` — Gordian seed tool CLI (`pkgs/seedtool-cli`)
 - `skopeo-nix2container` — skopeo with the `nix:` transport, re-exported from the `nix2container` flake input (flake `packages` only, not `overlays.default`)
 - `tauceti` — autonomous worker for the Tau Ceti Lean library (`pkgs/tauceti`)
@@ -1200,7 +1201,7 @@ nix build .#tod
 
 ## Overlays
 
-- `overlays.default` (`overlay.nix`) — NUR-style package overlay. It does **not** platform-filter attribute names. Packages: `biome`, `codex-proxy`, `codex-proxy-rs`, `csharpier`, `dbn-cli`, `docfx`, `epub2tts`, `gawkbot`, `gemini-proxy`, `imessage-bridge`, `mcp-ynab`, `openspec`, `seedtool-cli`, `tauceti`, `tauceti-progress`, `tauceti-review`, `tauceti-tools`, `tod`. Reserved names `lib` / `overlays` / `modules` are not merged onto `pkgs`. It does **not** export `skopeo-nix2container` or `adr-conflict-check`.
+- `overlays.default` (`overlay.nix`) — NUR-style package overlay. It does **not** platform-filter attribute names. Packages: `biome`, `codex-proxy`, `codex-proxy-rs`, `csharpier`, `dbn-cli`, `docfx`, `epub2tts`, `gawkbot`, `gemini-proxy`, `imessage-bridge`, `mcp-ynab`, `openspec`, `pnpm_12_pinned`, `seedtool-cli`, `tauceti`, `tauceti-progress`, `tauceti-review`, `tauceti-tools`, `tod`. Reserved names `lib` / `overlays` / `modules` are not merged onto `pkgs`. It does **not** export `skopeo-nix2container` or `adr-conflict-check`.
 
 ```nix
 {

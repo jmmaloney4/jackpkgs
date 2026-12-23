@@ -66,6 +66,7 @@ else let
     pirateface = super.callPackage ./pkgs/pirateface {
       inherit (nvfetcherSources.pirateface) src version;
     };
+    pnpm_12_pinned = super.callPackage ./pkgs/pnpm {};
     seedtool-cli = super.callPackage ./pkgs/seedtool-cli {};
     tauceti = super.callPackage ./pkgs/tauceti {
       inherit (nvfetcherSources.tauceti) src date;

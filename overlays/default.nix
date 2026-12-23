@@ -24,6 +24,7 @@
       pirateface = super.callPackage ../pkgs/pirateface {
         inherit (nvfetcherSources.pirateface) src version;
       };
+      pnpm_12_pinned = super.callPackage ../pkgs/pnpm {};
       seedtool-cli = super.callPackage ../pkgs/seedtool-cli {};
       mcp-ynab = super.callPackage ../pkgs/mcp-ynab {
         inherit (nvfetcherSources.mcp-ynab) src version;
