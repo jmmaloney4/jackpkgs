@@ -19,5 +19,8 @@ Wrote $here/12.json with a placeholder cargoHash.
 Now build packages.<system>.pnpm_12_pinned (as a Kueue Job on shared hosts); the
 cargo-vendor FOD fails with "got: sha256-..."; paste that into cargoHash.
 Also check the new upstream tag still contains the CVE fix and webpki bumps
-(see the header of default.nix) and update pnpmDepsHashes in flake.nix.
+(see the header of default.nix), update pnpmDepsHashes.pnpm12Pinned in
+flake.nix, and bump what mirrors the old version: packageManager in
+tests/fixtures/nodejs-pnpm-pin/package.json and pinnedVersion in
+tests/nodejs-module.nix.
 MSG
