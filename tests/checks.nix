@@ -974,13 +974,15 @@ in {
     };
   in {
     expr = {
-      defaultCap = hasInfixAll [
-        ''vitest_workers="''${NIX_BUILD_CORES:-2}"''
-        ''--maxWorkers="$vitest_workers"''
-        "--minWorkers=1"
-        "--testTimeout=20000"
-        "--hookTimeout=40000"
-      ] dflt;
+      defaultCap =
+        hasInfixAll [
+          ''vitest_workers="''${NIX_BUILD_CORES:-2}"''
+          ''--maxWorkers="$vitest_workers"''
+          "--minWorkers=1"
+          "--testTimeout=20000"
+          "--hookTimeout=40000"
+        ]
+        dflt;
       overrideReplacesEnv =
         lib.hasInfix "vitest_workers=3" pinned
         && !lib.hasInfix "NIX_BUILD_CORES" pinned
