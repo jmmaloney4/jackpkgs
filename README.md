@@ -1179,6 +1179,7 @@ ______________________________________________________________________
 - `git-bot-identity` — print shell exports for required `GROKBOT_GIT_*` and matching `GIT_AUTHOR_*`/`GIT_COMMITTER_*` (never touches git config; no trailer fallback)
 - `imessage-bridge` — HTTP bridge for macOS iMessage (`pkgs/imessage-bridge`; darwin only)
 - `mcp-ynab` — FastMCP server for the YNAB API (`pkgs/mcp-ynab`)
+- `openspec` — OpenSpec CLI at the latest upstream release (`pkgs/openspec`; an override of nixpkgs' `openspec` via nvfetcher, so overlay consumers get it as `pkgs.openspec`)
 - `pnpm_12_pinned` — pnpm 12.x newer than nixpkgs' `pnpm_12`, built from upstream at the version in `pkgs/pnpm/12.json` (currently 12.30.1). Opt-in: `jackpkgs.nodejs.pnpmPackage = jackpkgs.packages.${system}.pnpm_12_pinned` (or `pkgs.pnpm_12_pinned` via the overlay), with `packageManager` pinned to its `.version`. Bump with `pkgs/pnpm/update.sh <version>`.
 - `seedtool-cli` — Gordian seed tool CLI (`pkgs/seedtool-cli`)
 - `skopeo-nix2container` — skopeo with the `nix:` transport, re-exported from the `nix2container` flake input (flake `packages` only, not `overlays.default`)
@@ -1200,7 +1201,7 @@ nix build .#tod
 
 ## Overlays
 
-- `overlays.default` (`overlay.nix`) — NUR-style package overlay. It does **not** platform-filter attribute names. Packages: `biome`, `codex-proxy`, `codex-proxy-rs`, `csharpier`, `dbn-cli`, `docfx`, `epub2tts`, `gawkbot`, `gemini-proxy`, `imessage-bridge`, `mcp-ynab`, `pnpm_12_pinned`, `seedtool-cli`, `tauceti`, `tauceti-progress`, `tauceti-review`, `tauceti-tools`, `tod`. Reserved names `lib` / `overlays` / `modules` are not merged onto `pkgs`. It does **not** export `skopeo-nix2container` or `adr-conflict-check`.
+- `overlays.default` (`overlay.nix`) — NUR-style package overlay. It does **not** platform-filter attribute names. Packages: `biome`, `codex-proxy`, `codex-proxy-rs`, `csharpier`, `dbn-cli`, `docfx`, `epub2tts`, `gawkbot`, `gemini-proxy`, `imessage-bridge`, `mcp-ynab`, `openspec`, `pnpm_12_pinned`, `seedtool-cli`, `tauceti`, `tauceti-progress`, `tauceti-review`, `tauceti-tools`, `tod`. Reserved names `lib` / `overlays` / `modules` are not merged onto `pkgs`. It does **not** export `skopeo-nix2container` or `adr-conflict-check`.
 
 ```nix
 {

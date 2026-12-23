@@ -15,6 +15,12 @@
       };
       docfx = super.callPackage ../pkgs/docfx {};
       # epub2tts = super.callPackage ../pkgs/epub2tts {};
+      openspec = super.callPackage ../pkgs/openspec {
+        inherit (nvfetcherSources.openspec) src version;
+        # Explicit: `callPackage` resolves arguments against the *final* set, so the
+        # implicit `openspec` argument is this very package (infinite recursion).
+        openspec = super.openspec;
+      };
       pirateface = super.callPackage ../pkgs/pirateface {
         inherit (nvfetcherSources.pirateface) src version;
       };

@@ -81,3 +81,7 @@ fetch.github = "TauCetiProject/TauCetiProgress"
 [pirateface]
 src.github = "pirateface/pirateface_cli"
 fetch.github = "pirateface/pirateface_cli"
+
+[openspec]
+src.github = "Fission-AI/OpenSpec"
+fetch.github = "Fission-AI/OpenSpec"

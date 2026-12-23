@@ -188,6 +188,12 @@
           #   # The default value now comes from Python 3.14.
           #   python312 = pkgs.python314;
           # };
+          openspec = pkgs.callPackage ./pkgs/openspec {
+            inherit (nvfetcherSources.openspec) src version;
+            # Explicit: `callPackage` resolves arguments against the *final* set, so the
+            # implicit `openspec` argument is this very package (infinite recursion).
+            openspec = pkgs.openspec;
+          };
           # pnpm 12.x newer than nixpkgs' pnpm_12, pinned in pkgs/pnpm/12.json.
           pnpm_12_pinned = pkgs.callPackage ./pkgs/pnpm {};
           pirateface = pkgs.callPackage ./pkgs/pirateface {
