@@ -139,6 +139,60 @@ in {
     expected = true;
   };
 
+  # The install source accepts every shape `projectRoot` takes in consumers,
+  # and each narrows to the same tree as a plain path does. A string is the
+  # default (`inputs.self.outPath`); lib.sources values are what a consumer
+  # that pre-filters its root passes (cavinsresearch/zeus).
+  testNodeModulesAcceptsStringProjectRoot = let
+    root = filesetFixtureRoot + "/with-extra-a";
+  in {
+    expr = evalNodeModulesDrv "${root}";
+    expected = evalNodeModulesDrv root;
+  };
+
+  testNodeModulesAcceptsFilteredProjectRoot = let
+    root = filesetFixtureRoot + "/with-extra-a";
+  in {
+    expr = map evalNodeModulesDrv [
+      (lib.cleanSource root)
+      (lib.fileset.toSource {
+        inherit root;
+        fileset = root;
+      })
+      # filtered from a string, as `lib.cleanSource inputs.self.outPath` is
+      (lib.cleanSource "${root}")
+    ];
+    expected = lib.replicate 3 (evalNodeModulesDrv root);
+  };
+
+  # The caller's filter still applies, and pnpmInstallExtraFileset (written
+  # against the unfiltered tree) still adds to it.
+  testPnpmInstallSourceKeepsCallerFilterAndExtraFileset = let
+    helpers = import ../lib/nodejs-helpers.nix {inherit lib;};
+    root = filesetFixtureRoot + "/with-extra-a";
+    filtered = lib.cleanSourceWith {
+      src = root;
+      filter = path: _: baseNameOf path != "package.json";
+    };
+    contents = extraFileset: let
+      src = helpers.nodejs.mkPnpmInstallSource {
+        projectRoot = filtered;
+        fromYAML = _: {};
+        inherit extraFileset;
+      };
+    in
+      builtins.attrNames (builtins.readDir src);
+  in {
+    expr = {
+      narrowed = contents lib.fileset.empty;
+      extra = contents (root + "/index.js");
+    };
+    expected = {
+      narrowed = ["pnpm-lock.yaml"];
+      extra = ["index.js" "pnpm-lock.yaml"];
+    };
+  };
+
   # #449: auditTmpdir is skipped (it dominates fixup and guards nothing in a
   # pnpm tree), but fixup itself still runs, so patchShebangs and the ADR-047
   # noBrokenSymlinks guard stay in force.
