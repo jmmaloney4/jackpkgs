@@ -153,7 +153,7 @@ In practice, that means:
 - ADR-023: `docs/internal/designs/023-return-to-pnpm.md`
 - ADR-028: `docs/internal/designs/028-pnpm-workspace-node-modules-capture.md`
 - ADR-029: `docs/internal/designs/029-unified-quality-gate-controls.md`
-- ADR-034: `docs/internal/designs/034-multi-project-typescript-lint.md`
+- ADR-056: `docs/internal/designs/056-multi-project-typescript-lint.md`
 - ADR-038: `docs/internal/designs/038-mk-helm-chart-from-github.md`
 - `lib/nodejs-helpers.nix`
 - `modules/flake-parts/checks.nix`

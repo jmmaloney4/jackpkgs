@@ -1,11 +1,13 @@
 ---
-id: ADR-027
+id: ADR-055
 title: Github Packages Auth
 status: proposed
 date: 2026-02-10
 ---
 
-# ADR 027: Github Packages Auth
+# ADR 055: Github Packages Auth
+
+> Renumbered from ADR 027 (duplicate number with `027-per-project-gcloud-profile-isolation.md`), #460.
 
 *Date:* 2026-02-10
 *Status:* proposed
