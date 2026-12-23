@@ -115,6 +115,17 @@
     };
     date = "2026-12-14";
   };
+  openspec = {
+    pname = "openspec";
+    version = "v2.4.2";
+    src = fetchFromGitHub {
+      owner = "Fission-AI";
+      repo = "OpenSpec";
+      rev = "v2.4.2";
+      fetchSubmodules = false;
+      sha256 = "sha256-8NqT51nH2r5XysVEsJUJFeW+/+nlqauX9SqWtlJqGG8=";
+    };
+  };
   pirateface = {
     pname = "pirateface";
     version = "v0.3.0";

@@ -15,6 +15,9 @@
       };
       docfx = super.callPackage ../pkgs/docfx {};
       # epub2tts = super.callPackage ../pkgs/epub2tts {};
+      openspec = super.callPackage ../pkgs/openspec {
+        inherit (nvfetcherSources.openspec) src version;
+      };
       pirateface = super.callPackage ../pkgs/pirateface {
         inherit (nvfetcherSources.pirateface) src version;
       };

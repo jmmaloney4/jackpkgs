@@ -190,6 +190,27 @@
         },
         "version": "067e165d61ab674ff81128fcb5b53a8c1b87913f"
     },
+    "openspec": {
+        "cargoLock": null,
+        "date": null,
+        "extract": null,
+        "name": "openspec",
+        "passthru": null,
+        "pinned": false,
+        "src": {
+            "deepClone": false,
+            "fetchSubmodules": false,
+            "leaveDotGit": false,
+            "name": null,
+            "owner": "Fission-AI",
+            "repo": "OpenSpec",
+            "rev": "v2.4.2",
+            "sha256": "sha256-8NqT51nH2r5XysVEsJUJFeW+/+nlqauX9SqWtlJqGG8=",
+            "sparseCheckout": [],
+            "type": "github"
+        },
+        "version": "v2.4.2"
+    },
     "pirateface": {
         "cargoLock": null,
         "date": null,

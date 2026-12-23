@@ -188,6 +188,9 @@
           #   # The default value now comes from Python 3.14.
           #   python312 = pkgs.python314;
           # };
+          openspec = pkgs.callPackage ./pkgs/openspec {
+            inherit (nvfetcherSources.openspec) src version;
+          };
           pirateface = pkgs.callPackage ./pkgs/pirateface {
             inherit (nvfetcherSources.pirateface) src version;
           };
