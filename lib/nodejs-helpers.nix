@@ -128,12 +128,16 @@
     }
 
     # jackpkgs_real_content <node_modules>: success when <node_modules> is a
-    # real directory that holds something a farm never does: a regular file, or
-    # a real directory other than a scope directory.
+    # real directory that holds something a farm never does: a regular file
+    # (`.modules.yaml`), a real directory (`.pnpm`, `.bin`) or any other entry
+    # that is not a link.  Tool caches written into a farm's own real directory
+    # (vite and vitest default to `node_modules/.vite`) and scope directories do
+    # not count, or the first test run would turn a farm into an "install" that
+    # is never refreshed.
     # shellcheck disable=SC2329
     jackpkgs_real_content() {
       [ -d "$1" ] && [ ! -L "$1" ] || return 1
-      [ -n "$(find "$1" -mindepth 1 -maxdepth 1 \( -type f -o \( -type d ! -name '@*' \) \) -print | head -n 1)" ]
+      [ -n "$(find "$1" -mindepth 1 -maxdepth 1 ! -type l ! -name '.vite' ! -name '.cache' ! -name '.vitest*' ! -name '@*' -print | head -n 1)" ]
     }
 
     # With jackpkgs_keep_real set (the developer-facing linker), a real
@@ -191,6 +195,8 @@
     jackpkgs_pruned_foreign=0
     # shellcheck disable=SC2329
     jackpkgs_prune_one() {
+      # Not through a parent that resolves outside the checkout.
+      jackpkgs_parent_ok "$1" || return 0
       if jackpkgs_unwanted_link "$1"; then
         if [ "$jackpkgs_why" = foreign ]; then
           jackpkgs_pruned_foreign=$((jackpkgs_pruned_foreign + 1))

@@ -517,6 +517,41 @@ in {
     touch "$out"
   '';
 
+  # Tools write caches into the farm's own real directory (vite and vitest
+  # default to node_modules/.vite).  That must not turn a farm into an
+  # "install" that is never refreshed: the next entry still repairs it.
+  testNodeLinkFarmWithToolCacheIsStillAFarm = pkgs.runCommand "test-node-link-farm-tool-cache" {} ''
+    mkdir -p work && cp -R ${workspaceRoot}/. work/ && chmod -R u+w work && cd work
+    printf '%s' ${lib.escapeShellArg pinnedLock} > pnpm-lock.yaml
+    (set -euo pipefail; ${devLink})
+    mkdir -p node_modules/.vite/deps && echo cache > node_modules/.vite/deps/x
+    ln -s /nix/store/00000000000000000000000000000000-node_modules/node_modules/gone node_modules/gone
+    (set -euo pipefail; ${devLink}) 2> ../err.txt
+    test ! -L node_modules/gone
+    test -f node_modules/.vite/deps/x
+    test "$(readlink node_modules/left-pad)" = "${nodeModules}/node_modules/left-pad"
+    echo "✅ jackpkgs-node-link: a farm with a tool cache is still a farm"
+    touch "$out"
+  '';
+
+  # A workspace package directory that is itself a link into another checkout:
+  # nothing under it is removed or written (prune and link both refuse).
+  testRefusesToPruneOrLinkThroughALinkedPackageDirectory = mkNestedTest {
+    name = "linked-package-dir";
+    setup = ''
+      mkdir -p "$main/packages/app-real/node_modules"
+      ln -s /nix/store/00000000000000000000000000000000-node_modules/x "$main/packages/app-real/node_modules/stale"
+      rm -rf packages/app
+      ln -s "$main/packages/app-real" packages/app
+      # The setup above is part of "main as it was".
+      snapshot > "$top/main.before"
+    '';
+    expectFail = true;
+    assertions = ''
+      grep -q 'refusing to write' stderr
+    '';
+  };
+
   # Two shells entering one worktree at the same time both finish with a
   # correct farm, and neither leaves a link inside a package's source tree
   # (an `ln -s` onto an existing link to a directory writes inside its target).

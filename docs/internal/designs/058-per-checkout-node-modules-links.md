@@ -33,12 +33,17 @@ Other measured facts that shape the decision:
    `deploy/lib`, and workspace packages resolve to the worktree. What is missing
    is that nothing builds it for a fresh worktree, nothing checks it, and a
    hand-made link beside it is not removed.
-2. **Foreign links write.** vitest writes `.vitest-cache` and
-   `<pkg>/node_modules/.vite` through the links into the other tree (51 files in a
-   mirror of main). `pnpm install` over a root `node_modules` link into another
-   tree refused (`ERR_PNPM_UNSAFE_MODULES_DIR`) in both runs: that variant is
-   loud, not a write. The zeus 2026-12-18 write-through of ~6 packages (reported;
-   per-package or lock-identical links) was **not reproduced** and is not claimed.
+2. **Foreign links write, and an install through one does too.** vitest writes
+   `.vitest-cache` and `<pkg>/node_modules/.vite` through the links into the other
+   tree (51 files in a mirror of main). `pnpm install` over a root `node_modules`
+   link into another tree **refused** (`ERR_PNPM_UNSAFE_MODULES_DIR`) when that
+   tree's lockfile differed (the seven measurement), but **wrote through** when
+   the linked tree already held a `.modules.yaml` (Kueue sandbox, pnpm 11.27.0, the
+   pre-ADR `jackpkgs-node-install` over `node_modules -> ../other/node_modules`):
+   pnpm printed `Virtual store is at: ../other/node_modules/.pnpm` and installed
+   `is-odd` there. That is the zeus 2026-12-18 report, reproduced; the new
+   `pnpm-node-install-offline` assertion is red on the old script and green on
+   this one.
 3. **`pnpm install` over the farm is loud**, `ERR_PNPM_EROFS` in about a second
    (and it registers the worktree in the global pnpm store), with a message that
    names nothing from jackpkgs. `jackpkgs-node-install` over (d1), where the
