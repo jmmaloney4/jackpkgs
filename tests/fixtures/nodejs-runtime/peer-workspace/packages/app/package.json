@@ -1,1 +1,6 @@
-{"name":"app","peerDependencies":{"lib":"workspace:*"}}
+{
+	"name": "app",
+	"peerDependencies": {
+		"lib": "workspace:*"
+	}
+}
