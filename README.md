@@ -630,9 +630,10 @@ back.
 - rust (`flakeModules.rust`, `modules/flake-parts/rust.nix`; also in `flakeModules.default`)
 
   - Builds members of a cargo workspace as `packages.<name>`, all from one source set and one vendored dependency tree (`packages.cargo-vendor-dir`). See [Rust workspaces](#rust-workspaces) and ADR-053.
-  - Top-level options under `jackpkgs.rust`: `enable` (bool, default `false`), `workspaceRoot` (path, default `jackpkgs.projectRoot`), `extraSourceDirs` (list of strings), `crates.<name>.{subdir, pname, version, doCheck, extraArgs}`, `cargoLock.outputHashes`, `clippy.{enable, denyWarnings, noiseNames}`, `devshell.vendoredSources` (`"git"` | `"all"` | `"off"`, default `"git"`).
-  - Per-system options: `jackpkgs.rust.toolchain.{cargo, rustc, clippy, rustfmt, rust-analyzer, rust-src}` (defaults: fenix stable).
-  - Outputs: `packages.<crate>`, `packages.cargo-vendor-dir`, `checks.rust-clippy`, `jackpkgs.outputs.{rustPlatform, rustWorkspaceSrc, rustCargoDeps, rustDevShell}`.
+  - Top-level options under `jackpkgs.rust`: `enable` (bool, default `false`), `workspaceRoot` (path, default `jackpkgs.projectRoot`), `extraSourceDirs` (list of strings), `crates.<name>.{subdir, pname, version, doCheck, extraArgs}`, `cargoLock.outputHashes`, `devshell.vendoredSources` (`"git"` | `"all"` | `"off"`, default `"git"`).
+  - Check options under `jackpkgs.checks.rust`: `enable` (default `jackpkgs.rust.enable`), `noiseNames`, `clippy.{enable, denyWarnings, extraArgs}`, `test.{enable, extraArgs}`; see [Rust checks](#rust-checks). The old `jackpkgs.rust.clippy.{enable, denyWarnings, noiseNames}` paths remain as aliases.
+  - Per-system options: `jackpkgs.rust.toolchain.{cargo, rustc, clippy, rustfmt, rust-analyzer, rust-src, rustcVersion}` (defaults: fenix stable), `jackpkgs.checks.rust.{buildInputs, nativeBuildInputs, env}`.
+  - Outputs: `packages.<crate>`, `packages.cargo-vendor-dir`, `checks.rust-clippy` (and `checks.rust-test` when enabled), `jackpkgs.outputs.{rustPlatform, rustWorkspaceSrc, rustCargoDeps, rustDevShell}`.
 
 - openspec (`flakeModules.openspec`, `modules/flake-parts/openspec.nix`; also in `flakeModules.default`)
 
@@ -973,6 +974,34 @@ jackpkgs.checks.python.numpydoc = {
 - `jackpkgs.outputs.rustPlatform` is the toolchain platform (`makeRustPlatform` over `jackpkgs.rust.toolchain`, with nixpkgs' `cargoUseSystemLibs` opted out so `aws-lc-sys`/rustls builds keep working). Use it with `jackpkgs.outputs.rustCargoDeps` and `rustWorkspaceSrc` for builds the module does not describe.
 - The devshell carries cargo, rustc, clippy, rustfmt and rust-analyzer. With `devshell.vendoredSources = "git"` (default) it also writes a generated, marker-guarded `<workspace>/.cargo/config.toml` replacing the `Cargo.lock` git sources with the vendor tree, so bare `cargo` and Nix compile the same git dependencies; `"all"` replaces crates.io too (offline, `cargo add` stops resolving). Add `.cargo/` to `.gitignore`; a hand-written `.cargo/config.toml` is never overwritten. If `jackpkgs.lsp.rust.enable` is also set, set `toolchain.rust-analyzer = null` or one of them is redundant.
 - Images: use `container` (`jackpkgs.images.images.<name>.packages = [ config.packages.broker ]`); this module adds no image abstraction.
+
+#### Rust checks
+
+With `jackpkgs.rust.enable = true`, `nix flake check` runs `checks.<system>.rust-clippy` (ADR-058). The test gate is opt-in:
+
+```nix
+{
+  jackpkgs.rust.enable = true;
+  jackpkgs.checks.rust = {
+    test.enable = true;                       # adds checks.<system>.rust-test (`cargo test --workspace`)
+    test.extraArgs = [ "--" "--skip" "net_" ]; # appended last, so harness arguments need `--`
+    clippy.extraArgs = [ "--exclude" "noisy-crate" ];  # before the `-- -D warnings` tail
+    # clippy.enable = false; clippy.denyWarnings = false; noiseNames = [ "CHANGELOG.md" "LICENSE" "NOTICE" ];
+  };
+  # build scripts needing protoc, system libraries or environment variables (per system):
+  perSystem = { pkgs, ... }: {
+    jackpkgs.checks.rust.nativeBuildInputs = [ pkgs.protobuf ];
+    jackpkgs.checks.rust.env.SQLX_OFFLINE = "true";
+  };
+}
+```
+
+- Each check is its own derivation over one shared source cut, the vendored tree and `jackpkgs.rust.toolchain`; `jackpkgs.checks.rust.enable` defaults to `jackpkgs.rust.enable`, is independent of `jackpkgs.checks.enable`, and is refused when set without `jackpkgs.rust.enable`.
+- Cost: clippy and test each compile the dependency tree (check mode, then codegen), so enabling both roughly doubles it; `test.enable` is off by default for that reason. Cargo runs `--offline` against the vendored tree and never fetches, but the module does not isolate the network: on Linux the Nix sandbox does, so tests that need the network or a service fail there; skip them with `test.extraArgs` and run them in your own CI. On darwin the sandbox is off by default.
+- Editing a `CHANGELOG.md`, `LICENSE` or `NOTICE` inside a member does not re-key either check (`noiseNames`).
+- A member whose `rust-version` (own or `rust-version.workspace = true`) is newer than the toolchain's rustc fails evaluation of `checks`, naming the member. The compiler version is read from fenix's release metadata; with a custom `toolchain.rustc` set `jackpkgs.rust.toolchain.rustcVersion` too, or leave it null and let cargo refuse at build time. The checks never pass `--ignore-rust-version`.
+- No `rust-fmt` check: formatting stays with `checks.treefmt`. treefmt passes one global `--edition` (default `"2024"`) and never reads a manifest, so in a mixed-edition workspace set `treefmt.programs.rustfmt.edition` to the workspace edition, or exclude the mixed subtrees with treefmt excludes.
+- Migrating: `jackpkgs.rust.clippy.{enable,denyWarnings,noiseNames}` still work as silent aliases of `jackpkgs.checks.rust.clippy.{enable,denyWarnings}` and `jackpkgs.checks.rust.noiseNames`; move to the new paths.
 
 ### OpenSpec validation
 
