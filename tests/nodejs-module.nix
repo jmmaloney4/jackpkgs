@@ -122,6 +122,39 @@ in {
     expectedError.msg = "needs a pnpm-lock.yaml";
   };
 
+  # ADR-058: every devshell whose project has a lockfile carries
+  # jackpkgs-node-link, runs it from the shellHook, and has a check that links
+  # a scratch checkout; without a lockfile there is nothing to pin, so none of it.
+  testNodeLinkWithLockfile = let
+    withLock = evalPerSystem {};
+    hook = withLock.jackpkgs.outputs.nodejsDevShell.drvAttrs.shellHook;
+  in {
+    expr = {
+      check = withLock.checks ? jackpkgs-node-link;
+      runsLinker = lib.hasInfix "JACKPKGS_NODE_LINK_QUIET=1 jackpkgs-node-link" hook;
+      # An own install is left alone: the hook tests for it before linking.
+      guardsOwnInstall = lib.hasInfix ".modules.yaml" hook;
+    };
+    expected = {
+      check = true;
+      runsLinker = true;
+      guardsOwnInstall = true;
+    };
+  };
+
+  testNodeLinkAbsentWithoutLockfile = let
+    hook = perSystem.jackpkgs.outputs.nodejsDevShell.drvAttrs.shellHook;
+  in {
+    expr = {
+      check = perSystem.checks ? jackpkgs-node-link;
+      runsLinker = lib.hasInfix "JACKPKGS_NODE_LINK_QUIET=1 jackpkgs-node-link" hook;
+    };
+    expected = {
+      check = false;
+      runsLinker = false;
+    };
+  };
+
   # jackpkgs#528: node_modules (and pnpmDeps) src is a pnpm-input fileset only.
   testNodeModulesDrvPathStableOnUnrelatedFileChange = let
     a = evalNodeModulesDrv (filesetFixtureRoot + "/with-extra-a");

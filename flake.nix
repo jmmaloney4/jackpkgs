@@ -469,6 +469,39 @@
               test -f node_modules/.modules.yaml
               test ! -L node_modules/.modules.yaml
               node index.js | grep -qx "pass"
+
+              # ADR-058: a worktree whose node_modules was hand-linked to
+              # another checkout.  pnpm follows the link and writes through
+              # it, so the install must remove the link first and leave that
+              # checkout exactly as it was.
+              mkdir -p ../other/node_modules/sentinel ../wt2
+              echo keep > ../other/node_modules/sentinel/marker
+              : > ../other/node_modules/.modules.yaml
+              snapshot() { (cd ../other && find . -printf '%p %y %s %l\n' | sort); }
+              snapshot > ../other.before
+              cp package.json pnpm-lock.yaml index.js ../wt2/
+              (
+                cd ../wt2
+                ln -s ../other/node_modules node_modules
+                # The same pnpm entry link also guards the per-package case.
+                mkdir -p pkgs/foreign
+                ln -s "$PWD/../other/node_modules" pkgs/foreign/node_modules
+                bash ${pkgs.writeShellScript "node-install-under-test-linked" (nodejsLibFull.nodejs.mkNodeInstallScript {
+                pnpmDeps = "$pnpmDeps";
+                lockfileHash = builtins.hashFile "sha256" (fixtureSimplePnpm + "/pnpm-lock.yaml");
+              })} 2> ../install-linked.log || {
+                  echo "FAIL: install over a link to another checkout exited $?; its stderr:" >&2
+                  cat ../install-linked.log >&2
+                  exit 1
+                }
+                test -d node_modules && test ! -L node_modules
+                test -f node_modules/.modules.yaml && test ! -L node_modules/.modules.yaml
+                test ! -L pkgs/foreign/node_modules && test ! -e pkgs/foreign/node_modules
+                node index.js | grep -qx "pass"
+              )
+              grep -q 'removed node_modules, a link to .*/other/node_modules outside this checkout' ../install-linked.log
+              snapshot > ../other.after
+              cmp ../other.before ../other.after
             '';
           };
 
