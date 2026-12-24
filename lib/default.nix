@@ -348,4 +348,49 @@ in rec {
       runtimeInputs = [nodePackage pnpmPackage pkgs.coreutils pkgs.findutils pkgs.gnutar pkgs.zstd pkgs.sqlite];
       text = nodejs.mkNodeInstallScript {inherit pnpmDeps lockfileHash;};
     };
+
+  /*
+  The `pnpm` the devshell puts first on PATH (ADR-058).
+
+  A checkout holding the read-only link farm (`jackpkgs-node-link`) cannot take
+  `pnpm install`/`add`/...: pnpm tries to write into the Nix store and fails
+  with EROFS. So when the nearest workspace root (the closest directory at or
+  above $PWD with a pnpm-lock.yaml, never crossing a .git) holds a farm, a
+  command that changes node_modules first runs `jackpkgs-node-install`, which
+  replaces the farm with a writable install, and says so on stderr. Every other
+  call (no farm, or a command that does not change node_modules) is
+  `exec <pnpm> "$@"`: same arguments, same exit code, no output of its own.
+
+  `pnpm` and `nodeInstall` are absolute command paths.
+  */
+  nodejs.mkPnpmGuardScript = {
+    pnpm,
+    nodeInstall,
+  }: ''
+    jackpkgs_ws="$PWD"
+    while [ ! -f "$jackpkgs_ws/pnpm-lock.yaml" ] && [ ! -e "$jackpkgs_ws/.git" ] && [ "$jackpkgs_ws" != / ]; do
+      jackpkgs_ws="$(dirname -- "$jackpkgs_ws")"
+    done
+    case "''${1:-}" in
+      install | i | add | remove | rm | uninstall | un | update | up | upgrade | dedupe | prune | rebuild | rb | patch | patch-commit | import | link | ln | unlink | fetch)
+        if [ -L "$jackpkgs_ws/node_modules/.pnpm" ] || [ -L "$jackpkgs_ws/node_modules/.modules.yaml" ]; then
+          echo "jackpkgs: node_modules in $jackpkgs_ws is the read-only pinned link farm; running jackpkgs-node-install first (it replaces the farm with a writable install)." >&2
+          (cd "$jackpkgs_ws" && ${nodeInstall} ) || exit $?
+        fi
+        ;;
+    esac
+    exec ${pnpm} "$@"
+  '';
+
+  nodejs.mkPnpmGuard = {
+    pnpmPackage,
+    nodeInstall,
+  }:
+    pkgs.writeShellApplication {
+      name = "pnpm";
+      text = nodejs.mkPnpmGuardScript {
+        pnpm = "${pnpmPackage}/bin/pnpm";
+        nodeInstall = "${nodeInstall}/bin/jackpkgs-node-install";
+      };
+    };
 }

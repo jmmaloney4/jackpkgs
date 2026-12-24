@@ -51,6 +51,15 @@
     lockfileHash = builtins.hashString "sha256" pinnedLock;
     sha256sum = "${pkgs.coreutils}/bin/sha256sum";
   };
+  # The developer-facing linker (`jackpkgs-node-link`), as the shellHook runs it.
+  devLink = helpers.nodejs.mkCiNodeModulesLink {
+    inherit nodeModules workspaceRoot packages;
+    name = "jackpkgs-node-link";
+    lockfileHash = builtins.hashString "sha256" pinnedLock;
+    sha256sum = "${pkgs.coreutils}/bin/sha256sum";
+  };
+  pkgsLib = import ../lib {inherit pkgs;};
+
   ciLinkRefuses = code: ''
     rc=0
     (set -euo pipefail; ${ciLink}) 2> stderr || rc=$?
@@ -169,6 +178,36 @@
       # Whatever happened above, the other checkout is exactly as it was.
       unchanged
       echo "✅ ADR-058: ${name}"
+      touch "$out"
+    '';
+  # A checkout with an install of its own is left byte-for-byte as it is: no
+  # farm, no pruning, no deletion, no message when quiet (the shellHook's mode),
+  # and a refusal naming the directory when run by hand.
+  mkOwnInstallTest = {
+    name,
+    ownDirs,
+  }:
+    pkgs.runCommand "test-node-link-own-install-${name}" {} ''
+      mkdir -p work && cp -R ${workspaceRoot}/. work/ && chmod -R u+w work && cd work
+      printf '%s' ${lib.escapeShellArg pinnedLock} > pnpm-lock.yaml
+      for d in ${lib.concatStringsSep " " (map lib.escapeShellArg ownDirs)}; do
+        mkdir -p "$d/.pnpm" "$d/real-dep"
+        echo own-install > "$d/real-dep/marker"
+        echo own-lock > "$d/.modules.yaml"
+        # a link next to the install, to another place: still not touched
+        ln -s /nonexistent/elsewhere "$d/dangling-link"
+      done
+      snapshot() { find . -printf '%p %y %s %l\n' | sort | sha256sum; }
+      before="$(snapshot)"
+      (set -euo pipefail; JACKPKGS_NODE_LINK_QUIET=1; export JACKPKGS_NODE_LINK_QUIET; ${devLink}) > ../out.txt 2> ../err.txt
+      test ! -s ../out.txt && test ! -s ../err.txt
+      test "$before" = "$(snapshot)"
+      rc=0
+      (set -euo pipefail; ${devLink}) 2> ../err.txt || rc=$?
+      test "$rc" -eq 4
+      grep -q 'leaving it exactly as it is' ../err.txt
+      test "$before" = "$(snapshot)"
+      echo "✅ jackpkgs-node-link leaves an own install alone: ${name}"
       touch "$out"
     '';
 in {
@@ -438,6 +477,130 @@ in {
       test ! -L node_modules/dropped-in-new-tree
       test ! -e node_modules/dropped-in-new-tree
     '';
+  };
+
+  # --- jackpkgs-node-link: what the shellHook runs in every shell ----------------
+
+  testNodeLinkLeavesRootInstallAlone = mkOwnInstallTest {
+    name = "root";
+    ownDirs = ["node_modules"];
+  };
+  testNodeLinkLeavesPackageInstallAlone = mkOwnInstallTest {
+    name = "package";
+    ownDirs = ["packages/app/node_modules"];
+  };
+  testNodeLinkLeavesRootAndPackageInstallAlone = mkOwnInstallTest {
+    name = "root-and-package";
+    ownDirs = ["node_modules" "packages/app/node_modules"];
+  };
+
+  # The removal rule touches links only, one at a time: a real directory with
+  # a marker sitting next to the unwanted links is unchanged.
+  testNodeLinkRemovesLinksOnlyNeverRealDirectories = pkgs.runCommand "test-node-link-links-only" {} ''
+    mkdir -p work && cp -R ${workspaceRoot}/. work/ && chmod -R u+w work && cd work
+    printf '%s' ${lib.escapeShellArg pinnedLock} > pnpm-lock.yaml
+    mkdir -p ../other/node_modules/dep && echo keep > ../other/node_modules/dep/marker
+    mkdir -p packages/lib/node_modules/real-dep && echo mine > packages/lib/node_modules/real-dep/marker
+    ln -s "$PWD/../other/node_modules" packages/app/node_modules
+    # packages/lib holds real content, so the linker stops before linking.
+    rc=0
+    (set -euo pipefail; ${devLink}) 2> err || rc=$?
+    test "$rc" -eq 4
+    test -f packages/lib/node_modules/real-dep/marker
+    test -f ../other/node_modules/dep/marker
+    # Without it, the foreign link goes (the link only) and the farm is built.
+    rm -rf packages/lib/node_modules
+    (set -euo pipefail; ${devLink}) 2> err
+    test ! -L packages/app/node_modules || test "$(readlink packages/app/node_modules)" = "${nodeModules}/packages/app/node_modules"
+    test -f ../other/node_modules/dep/marker
+    echo "✅ jackpkgs-node-link removes links only"
+    touch "$out"
+  '';
+
+  # Two shells entering one worktree at the same time both finish with a
+  # correct farm, and neither leaves a link inside a package's source tree
+  # (an `ln -s` onto an existing link to a directory writes inside its target).
+  testNodeLinkConcurrentEntry = pkgs.runCommand "test-node-link-concurrent" {} ''
+    mkdir -p work && cp -R ${workspaceRoot}/. work/ && chmod -R u+w work && cd work
+    printf '%s' ${lib.escapeShellArg pinnedLock} > pnpm-lock.yaml
+    for round in 1 2 3 4 5 6 7 8; do
+      rm -rf node_modules packages/app/node_modules
+      ( for i in 1 2 3 4 5; do (set -euo pipefail; JACKPKGS_NODE_LINK_QUIET=1; export JACKPKGS_NODE_LINK_QUIET; ${devLink}) 2>> err-a || echo "a failed" >> fails; done ) &
+      ( for i in 1 2 3 4 5; do (set -euo pipefail; JACKPKGS_NODE_LINK_QUIET=1; export JACKPKGS_NODE_LINK_QUIET; ${devLink}) 2>> err-b || echo "b failed" >> fails; done ) &
+      wait
+      test "$(readlink node_modules/left-pad)" = "${nodeModules}/node_modules/left-pad"
+      test "$(readlink node_modules/lib)" = "$PWD/packages/lib"
+      test "$(readlink packages/app/node_modules)" = "${nodeModules}/packages/app/node_modules"
+      test ! -e packages/lib/lib && test ! -e packages/lib/node_modules
+      test -z "$(find packages -type l -not -name node_modules -print -quit)"
+    done
+    if [ -e fails ]; then echo "FAIL: a concurrent entry failed:" >&2; sort fails | uniq -c >&2; head -5 err-a err-b >&2; exit 1; fi
+    echo "✅ jackpkgs-node-link concurrent entry"
+    touch "$out"
+  '';
+
+  # --- the pnpm the devshell puts first --------------------------------------
+
+  testPnpmGuard = let
+    guard = pkgsLib.nodejs.mkPnpmGuardScript {
+      pnpm = "$BIN/pnpm";
+      nodeInstall = "$BIN/jackpkgs-node-install";
+    };
+  in
+    pkgs.runCommand "test-pnpm-guard" {} ''
+      mkdir -p bin ws
+      cat > bin/pnpm <<'EOF'
+      #!${pkgs.runtimeShell}
+      echo "pnpm $*" >> "$LOGFILE"
+      exit "''${PNPM_RC:-0}"
+      EOF
+      cat > bin/jackpkgs-node-install <<'EOF'
+      #!${pkgs.runtimeShell}
+      echo "node-install in $PWD" >> "$LOGFILE"
+      EOF
+      chmod +x bin/*
+      export LOGFILE="$PWD/log" BIN="$PWD/bin"
+      echo lock > ws/pnpm-lock.yaml
+      cat > guard.sh <<'EOF'
+      ${guard}
+      EOF
+      run() { (cd ws && bash ../guard.sh "$@"); }
+
+      # No farm: a plain pass-through, same arguments, same exit code, no output of its own.
+      rc=0; PNPM_RC=7 run install --frozen-lockfile --filter 'a b' > out 2> err || rc=$?
+      test "$rc" -eq 7
+      test ! -s out && test ! -s err
+      test "$(cat log)" = "pnpm install --frozen-lockfile --filter a b"
+      : > log
+
+      # A farm and a command that does not change node_modules: still a pass-through.
+      mkdir -p ws/node_modules && ln -s /nix/store/x ws/node_modules/.pnpm
+      run run build > out 2> err
+      test ! -s err
+      test "$(cat log)" = "pnpm run build"
+      : > log
+
+      # A farm and a command that does: node-install first, announced, then the same pnpm call.
+      rc=0; PNPM_RC=3 run add left-pad > out 2> err || rc=$?
+      test "$rc" -eq 3
+      grep -q 'read-only pinned link farm; running jackpkgs-node-install first' err
+      test "$(cat log)" = "node-install in $PWD/ws
+      pnpm add left-pad"
+      : > log
+
+      # From a subdirectory the farm is found at the workspace root.
+      mkdir -p ws/sub && (cd ws/sub && bash ../../guard.sh install) 2> err
+      grep -q 'running jackpkgs-node-install first' err
+      echo "✅ pnpm guard"
+      touch "$out"
+    '';
+
+  testPnpmGuardShellcheckClean = pkgs.writeShellApplication {
+    name = "test-pnpm-guard-shellcheck";
+    text = pkgsLib.nodejs.mkPnpmGuardScript {
+      pnpm = "/bin/pnpm";
+      nodeInstall = "/bin/jackpkgs-node-install";
+    };
   };
 
   # --- mkHookRuntime (jackpkgs#502) -----------------------------------------

@@ -344,6 +344,10 @@ in {
       # offline from the pinned deps while the lockfile still matches
       # (jackpkgs#467; see lib/default.nix).
       pnpmLockfile = cfg.projectRoot + "/pnpm-lock.yaml";
+      pnpmGuard = pkgsLib.nodejs.mkPnpmGuard {
+        inherit (sysCfg) pnpmPackage;
+        inherit nodeInstall;
+      };
       nodeInstall = pkgsLib.nodejs.mkNodeInstall {
         inherit pnpmDeps;
         lockfileHash =
@@ -394,7 +398,7 @@ in {
             sysCfg.pnpmPackage
             nodeInstall
           ]
-          ++ lib.optional nodeLinkEnabled nodeLink;
+          ++ lib.optionals nodeLinkEnabled [nodeLink pnpmGuard];
 
         shellHook = ''
           node_modules_bin=""
@@ -406,7 +410,7 @@ in {
           else
             export PATH="$PWD/node_modules/.bin:$PATH"
           fi
-          ${jackpkgsLib.nodejs.prependNixOwnedBins sysCfg.nixOwnedBins}
+          ${jackpkgsLib.nodejs.prependNixOwnedBins (sysCfg.nixOwnedBins ++ lib.optional nodeLinkEnabled pnpmGuard)}
 
           # Never let pnpm replace itself with a downloaded binary inside a
           # Nix shell: on NixOS that binary cannot run (seven#761).  The
@@ -425,18 +429,25 @@ in {
           # through them (ADR-058).  A lockfile that moved since this shell was
           # built is refused with the repairs, never linked.
           ${lib.optionalString nodeLinkEnabled ''
-            if [ -f "$PWD/pnpm-lock.yaml" ]; then
-              if [ -d "$PWD/node_modules" ] && [ ! -L "$PWD/node_modules" ] && [ -f "$PWD/node_modules/.modules.yaml" ] && [ ! -L "$PWD/node_modules/.modules.yaml" ]; then
-                :  # this checkout's own install: touch nothing
-              else
-                jackpkgs_fresh=0
-                [ -e "$PWD/node_modules" ] || jackpkgs_fresh=1
-                if JACKPKGS_NODE_LINK_QUIET=1 jackpkgs-node-link && [ "$jackpkgs_fresh" = 1 ]; then
-                  echo "jackpkgs: linked the pinned node_modules into this checkout (read-only). To change dependencies run 'jackpkgs-node-install'." >&2
+            jackpkgs_ws="$PWD"
+            while [ ! -f "$jackpkgs_ws/pnpm-lock.yaml" ] && [ ! -e "$jackpkgs_ws/.git" ] && [ "$jackpkgs_ws" != / ]; do
+              jackpkgs_ws="$(dirname -- "$jackpkgs_ws")"
+            done
+            if [ -f "$jackpkgs_ws/pnpm-lock.yaml" ]; then
+              jackpkgs_fresh=0
+              [ -e "$jackpkgs_ws/node_modules" ] || jackpkgs_fresh=1
+              # A checkout with an install of its own makes this a silent no-op.
+              # Anything else is reported with its repair and the shell goes on.
+              if (cd "$jackpkgs_ws" && JACKPKGS_NODE_LINK_QUIET=1 jackpkgs-node-link); then
+                if [ "$jackpkgs_fresh" = 1 ] && [ -e "$jackpkgs_ws/node_modules" ]; then
+                  echo "jackpkgs: linked the pinned node_modules into $jackpkgs_ws (read-only). To change dependencies run 'pnpm install' or 'jackpkgs-node-install'." >&2
                 fi
-                unset jackpkgs_fresh
+              else
+                echo "jackpkgs: node_modules was not linked (see above). For a writable install run: jackpkgs-node-install" >&2
               fi
+              unset jackpkgs_fresh
             fi
+            unset jackpkgs_ws
           ''}
           ${jackpkgsLib.nodejs.warnDanglingNodeModules}
         '';

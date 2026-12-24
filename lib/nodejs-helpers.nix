@@ -113,19 +113,55 @@
   # `node_modules -> <main checkout>/node_modules` that lets `pnpm install` write
   # into another checkout and lets Node resolve another checkout's packages.
   linkHelpers = ''
+    # The directory holding <path> must itself be inside the checkout: a parent
+    # component that is a link to another checkout would turn the rm and the ln
+    # below into writes there.
+    jackpkgs_parent_ok() {
+      : "''${jackpkgs_root:=$(pwd -P)}"
+      jackpkgs_parent="$(cd -P -- "$(dirname -- "$1")" 2>/dev/null && pwd -P)" || return 1
+      case "$jackpkgs_parent" in
+        "$jackpkgs_root" | "$jackpkgs_root"/*) return 0 ;;
+      esac
+      echo "jackpkgs: refusing to write $1: its directory resolves to $jackpkgs_parent, outside this checkout ($jackpkgs_root)." >&2
+      return 1
+    }
+
+    # jackpkgs_real_content <node_modules>: success when <node_modules> is a
+    # real directory that holds something a farm never does: a regular file, or
+    # a real directory other than a scope directory.
+    jackpkgs_real_content() {
+      [ -d "$1" ] && [ ! -L "$1" ] || return 1
+      [ -n "$(find "$1" -mindepth 1 -maxdepth 1 \( -type f -o \( -type d ! -name '@*' \) \) -print -quit)" ]
+    }
+
+    # With jackpkgs_keep_real set (the developer-facing linker), a real
+    # directory is never removed recursively: only an empty one is replaced and
+    # anything else is a refusal.  Unset (checks and hooks, ADR-040), a real
+    # directory is replaced with a notice, as before.
     jackpkgs_link() {
+      jackpkgs_parent_ok "$2" || return 1
       if [ -d "$2" ] && [ ! -L "$2" ]; then
-        echo "jackpkgs: replacing real directory $2 with a link into the pinned dependency tree (restore a local install with: jackpkgs-node-install)" >&2
+        if [ -n "''${jackpkgs_keep_real:-}" ]; then
+          rmdir -- "$2" || {
+            echo "jackpkgs: refusing to replace the real directory $2 (it is not empty)." >&2
+            return 1
+          }
+        else
+          echo "jackpkgs: replacing real directory $2 with a link into the pinned dependency tree (restore a local install with: jackpkgs-node-install)" >&2
+          rm -rf -- "$2"
+        fi
       fi
-      rm -rf -- "$2"
-      # A concurrent run may have created the same link between the rm and here.
-      ln -s -- "$1" "$2" || [ "$(readlink -- "$2")" = "$1" ]
+      # -n makes ln replace an existing link to a directory instead of writing
+      # inside its target, which is what a concurrent run (hook plus shellHook)
+      # would otherwise hit.
+      ln -sfn -- "$1" "$2"
     }
 
     # Scope directories (node_modules/@foo) must be real directories we can
     # write into.  A leftover symlink from a previous layout would point at a
     # read-only store path, so replace it rather than link into it.
     jackpkgs_ensure_dir() {
+      jackpkgs_parent_ok "$1" || return 1
       if [ -L "$1" ]; then
         rm -f -- "$1"
       fi
@@ -185,11 +221,12 @@
 
     # jackpkgs_prune_tree: jackpkgs_prune_links over every node_modules in the
     # checkout (links and real directories alike; real ones are not entered
-    # beyond their entries).
+    # beyond their entries).  Other checkouts nested in this one
+    # (.claude/worktrees/*, .worktrees/*) are not this checkout's to clean.
     jackpkgs_prune_tree() {
       while IFS= read -r -d "" jackpkgs_found; do
         jackpkgs_prune_links "$jackpkgs_found"
-      done < <(find . \( -name .git -o -name .jj \) -prune -o -name node_modules -print0 -prune)
+      done < <(find . \( -name .git -o -name .jj -o -path ./.claude/worktrees -o -path ./.worktrees \) -prune -o -name node_modules -print0 -prune)
     }
 
     # jackpkgs_assert_resolves <package-dir> <dependency>: Node's lookup of
@@ -199,11 +236,22 @@
     # up; in a worktree nested under another checkout it would walk right out
     # of this one and run that checkout's code (seven#1263).  Prints the
     # resolved location and fails otherwise.  Returns 2 when nothing resolves.
+    #
+    # With a third argument (the dependency's directory relative to the
+    # checkout) the lookup must land on exactly that directory, so a sibling
+    # checkout whose path shares a prefix, or a different package of this one,
+    # is refused as well.  Without it only "inside the checkout" is required.
     jackpkgs_assert_resolves() {
       jackpkgs_at="$(cd -P -- "$jackpkgs_root/$1" 2>/dev/null && pwd -P)" || jackpkgs_at="$jackpkgs_root/$1"
       while :; do
         if [ -e "$jackpkgs_at/node_modules/$2" ]; then
           jackpkgs_hit="$(cd -P -- "$jackpkgs_at/node_modules/$2" 2>/dev/null && pwd -P)" || jackpkgs_hit="$jackpkgs_at/node_modules/$2"
+          if [ -n "''${3:-}" ]; then
+            jackpkgs_want="$(cd -P -- "$jackpkgs_root/$3" 2>/dev/null && pwd -P)" || jackpkgs_want="$jackpkgs_root/$3"
+            [ "$jackpkgs_hit" = "$jackpkgs_want" ] && return 0
+            echo "jackpkgs: $1 depends on workspace package $2, which resolves to $jackpkgs_hit instead of $jackpkgs_want." >&2
+            return 1
+          fi
           case "$jackpkgs_hit" in
             "$jackpkgs_root"/*) return 0 ;;
           esac
@@ -604,7 +652,15 @@ in {
         if builtins.pathExists path
         then builtins.fromJSON (builtins.readFile path)
         else {};
-      linkedNames = lib.filter (n: n != null) (map (pkg: (manifest pkg).name or null) packages);
+      # name -> directory, for every package this runtime links.
+      linkedDirs = lib.listToAttrs (lib.concatMap (
+          pkg: let
+            n = (manifest pkg).name or null;
+          in
+            lib.optional (n != null) (lib.nameValuePair n pkg)
+        )
+        packages);
+      linkedNames = lib.attrNames linkedDirs;
       workspaceDeps = pkg: let
         m = manifest pkg;
         all = (m.dependencies or {}) // (m.devDependencies or {}) // (m.optionalDependencies or {});
@@ -615,13 +671,13 @@ in {
         pkg:
           lib.concatMapStringsSep "\n" (dep: ''
             jackpkgs_rc=0
-            jackpkgs_assert_resolves ${lib.escapeShellArg pkg} ${lib.escapeShellArg dep} || jackpkgs_rc=$?
+            jackpkgs_assert_resolves ${lib.escapeShellArg pkg} ${lib.escapeShellArg dep} ${lib.optionalString (linkedDirs ? ${dep}) (lib.escapeShellArg linkedDirs.${dep})} || jackpkgs_rc=$?
             if [ "$jackpkgs_rc" -eq 1 ] || { [ "$jackpkgs_rc" -eq 2 ] && ${
               if lib.elem dep linkedNames
               then "true"
               else "false"
             }; }; then
-              echo ${lib.escapeShellArg "jackpkgs: workspace package ${dep} (needed by ${pkg}) does not resolve to this checkout's source after linking."} >&2
+              echo ${lib.escapeShellArg "jackpkgs: workspace package ${dep} (needed by ${pkg}) does not resolve to this checkout's source after linking. Repair: jackpkgs-node-install (a writable install of this checkout)."} >&2
               exit 1
             fi
           '')
@@ -787,10 +843,21 @@ in {
         ${onLockMoved}
         exit 3
       fi
-      if [ -f node_modules/.modules.yaml ] && [ ! -L node_modules/.modules.yaml ] && [ ! -L node_modules ]; then
-        echo "${name}: node_modules already holds a pnpm install; refusing to replace it" >&2
-        exit 4
-      fi
+      # A checkout with an install of its own is left exactly as it is: no
+      # links, no pruning, nothing deleted.  "Own install" is any real
+      # node_modules directory holding real content (a regular file, or a real
+      # directory other than a scope) at the root or in a workspace package; a
+      # farm's own directories hold only links.
+      ${linkHelpers}
+      jackpkgs_root="$(pwd -P)"
+      for jackpkgs_nm in node_modules ${lib.concatMapStringsSep " " (pkg: lib.escapeShellArg "${validateWorkspacePath pkg}/node_modules") packages}; do
+        if jackpkgs_real_content "$jackpkgs_nm"; then
+          if [ -n "''${JACKPKGS_NODE_LINK_QUIET:-}" ]; then exit 0; fi
+          echo "${name}: $jackpkgs_nm is a real install of this checkout; leaving it exactly as it is" >&2
+          exit 4
+        fi
+      done
+      jackpkgs_keep_real=1
       ${mkWorkspaceRuntime {inherit nodeModules workspaceRoot packages;}}
       if [ -z "''${JACKPKGS_NODE_LINK_QUIET:-}" ]; then
         echo "${name}: linked ${nodeModules} into $PWD (${toString (builtins.length packages)} workspace packages)" >&2
