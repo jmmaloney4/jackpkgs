@@ -271,9 +271,6 @@ in rec {
     export pnpm_config_pm_on_fail=ignore
     export pnpm_config_trust_lockfile=true
 
-    # pnpm replaces a layout it did not make only when told not to ask.
-    export CI=true
-
     ${nodejsHelpers.linkHelpers}
     jackpkgs_root="$(pwd -P)"
 

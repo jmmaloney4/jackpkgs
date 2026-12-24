@@ -11,27 +11,55 @@ The devshell puts the pinned tree's `.bin` on `PATH` but links nothing into the
 checkout (jackpkgs#467), so `tsc`, `vitest` and `pulumi preview` fail until
 something provides a tree. Agents provide one by hand, by symlinking
 `node_modules` (and each workspace package's `node_modules`) to the main
-checkout's. Four failures follow (seven#1263, garden#3645, zeus 2026-12-18,
-jackpkgs#379):
+checkout's.
 
-1. **Write-through.** `pnpm install` (also `jackpkgs-node-install`, whose
-   cleanup only fires when `node_modules/.modules.yaml` or `.pnpm` is a link,
-   and so never sees a `node_modules` that is itself a link) follows the links
-   and writes into the main checkout (zeus measured ~6 packages).
-2. **Wrong versions, silently.** The main checkout's lockfile may differ from
-   the worktree's; the link gives the main checkout's versions.
-3. **Wrong code, silently.** Worktrees nest under the main checkout
-   (`<repo>/.claude/worktrees/<slug>`), so Node's walk-up finds the main
-   checkout's `node_modules/<workspace-package>` whenever the worktree lacks
-   its own. A `pulumi preview` then evaluates the main checkout's
-   `deploy/lib`: it passes the preview-exact gate and says nothing (seven#1263).
-   seven's operator recipe carries a `realpath` guard for this; the guard is a
-   per-script copy, not a property of the provisioning.
-4. **Stale and dangling farms.** A link farm left by an older pinned tree dangles
-   after GC (jackpkgs#450) or resolves old versions (#379), and the recovery text
-   in `jackpkgs_link` ("re-run `pnpm install`"), in `warnDanglingNodeModules`
-   and in the devshell hook are three different instructions, one of which
-   sends people into an EACCES loop.
+Measured 2026-12-24 on itachi, in a throwaway worktree of
+room-of-requirement/seven at a0d5af1b, stack `deploy/services/k8s-mcp`, with the
+fleet identity and `gate-lock` (evidence: jackpkgs#570):
+
+| node_modules state | `seven-deploy-lib` resolves to | tsc | vitest (29) | `pulumi preview` | seven guard |
+|---|---|---|---|---|---|
+| (a) none | unresolved | fail (TS2307) | fail | fail | refuses |
+| (b) hand-made links to the main checkout | **the main checkout** | **pass** | **pass** (vitest's own stack frame is in the other tree) | **pass** | refuses |
+| (c) `jackpkgs-node-install` | the worktree | pass | pass | pass | passes |
+| (d1) naive links into the pinned store | unresolved (the store has no workspace links) | fail | fail | fail | refuses |
+| (d2) `mkWorkspaceRuntime` layout (what the hooks build) | the worktree | pass | pass | pass | passes |
+
+Findings that shape the decision:
+
+1. **State (b) is silently wrong.** tsc, vitest and the preview all pass while
+   Node loads the other checkout's `deploy/lib`. The preview text was identical
+   across (b), (c) and (d2) because the library difference did not reach this
+   stack: a preview cannot tell wrong code from right code. The only
+   instrument that can is a resolution check, which today lives in a recipe
+   (`case "$r" in "$WT"/*)`), not in whatever creates the state.
+2. **(d2) is already right** for all three tools, including Pulumi: the
+   provider and SDK realpaths are in the store and identical from the stack and
+   from `deploy/lib`, workspace packages resolve to the worktree. What is missing
+   is that nothing creates it for a fresh worktree, nothing checks it, and a
+   hand-made link next to it is not removed.
+3. **Foreign links write.** vitest writes `.vitest-cache` and
+   `<pkg>/node_modules/.vite` through the links into the other tree (51 files in
+   a mirror of main). `pnpm install` over a root `node_modules` link into
+   another tree refused (`ERR_PNPM_UNSAFE_MODULES_DIR`) in both runs, so that
+   variant is loud, not a write; the zeus 2026-12-18 write-through of ~6
+   packages (reported, per-package or lock-identical links) was not reproduced
+   here and is not claimed.
+4. **`pnpm install` over the farm is loud, not silent**: `ERR_PNPM_EROFS` in
+   about a second (and it registers the worktree in the global pnpm store).
+   `jackpkgs-node-install` over (d1), where the root `node_modules` is itself a
+   link into the store, fails the same way, because its cleanup only looks at
+   `node_modules/.modules.yaml` and `.pnpm`. It needed no `CI=true` in any state
+   measured.
+5. **Today's main root has no `seven-deploy-lib`** (pnpm links workspace
+   packages into each dependent's own `node_modules`), so the seven#1263 walk-up
+   through `.claude/worktrees` finds nothing at the root now; it bites through
+   links into the main checkout's per-package trees, which is state (b).
+6. The lockfile hazard stands: the main checkout was at another commit (lock
+   `145fab46…` against the worktree's `cfff09da…`), so links to it give the
+   wrong versions.
+7. Recovery text: `jackpkgs_link`, `warnDanglingNodeModules`, the devshell hint
+   and the hook refusal gave three different instructions (#379).
 
 What already exists: `mkWorkspaceRuntime` links the pinned store tree (ADR-028
 layout) and re-links workspace packages to the live checkout (ADR-040, ADR-047);
@@ -71,9 +99,10 @@ refused mechanically (tier 2) on the paths it only guards.
    moved since the devshell evaluated is **refused with the working recovery**,
    never linked.
 4. **`jackpkgs-node-install` is hardened to the same rule.** Before `pnpm
-   install` it removes every `node_modules` link that resolves outside the
-   checkout, not only `/nix/store` links, and asserts none survive. It also sets
-   `CI=true` so pnpm replaces an existing layout without a TTY.
+   install` it removes every `node_modules` link that is dangling, into the
+   store or outside the checkout, wherever it sits (a root `node_modules` that is
+   itself a link included, which fixes state (d1)), not only `/nix/store` links
+   under a farm-shaped root.
 5. **One recovery text.** `jackpkgs_link`, `warnDanglingNodeModules`, the
    devshell hint and the hook refusals all name `jackpkgs-node-install` (a
    writable install; offline while the lockfile matches) or, for a dangling or
