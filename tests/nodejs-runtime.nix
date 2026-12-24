@@ -171,7 +171,6 @@
       echo "✅ ADR-058: ${name}"
       touch "$out"
     '';
-
 in {
   # The issue #358 regression: `pnpm install` leaves real per-package
   # node_modules directories behind, and `ln -sfn` linked *into* them.

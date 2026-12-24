@@ -388,11 +388,13 @@ in {
         };
 
       jackpkgs.outputs.nodejsDevShell = pkgs.mkShell {
-        packages = [
-          sysCfg.package
-          sysCfg.pnpmPackage
-          nodeInstall
-        ] ++ lib.optional nodeLinkEnabled nodeLink;
+        packages =
+          [
+            sysCfg.package
+            sysCfg.pnpmPackage
+            nodeInstall
+          ]
+          ++ lib.optional nodeLinkEnabled nodeLink;
 
         shellHook = ''
           node_modules_bin=""
