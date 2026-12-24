@@ -1,5 +1,7 @@
 {pkgs}:
-with pkgs.lib; rec {
+with pkgs.lib; let
+  nodejsHelpers = import ./nodejs-helpers.nix {lib = pkgs.lib;};
+in rec {
   # Add your library functions here
 
   # Isolated uv2nix Python environment builder (ADR 044)
@@ -269,12 +271,26 @@ with pkgs.lib; rec {
     export pnpm_config_pm_on_fail=ignore
     export pnpm_config_trust_lockfile=true
 
+    # pnpm replaces a layout it did not make only when told not to ask.
+    export CI=true
+
+    ${nodejsHelpers.linkHelpers}
+    jackpkgs_root="$(pwd -P)"
+
+    # A farm of store links (what mkWorkspaceRuntime leaves) makes `pnpm
+    # install` a silent no-op, so it goes first.
     if [ -L node_modules/.modules.yaml ] || [ -L node_modules/.pnpm ]; then
       echo "jackpkgs-node-install: removing node_modules links into the Nix store left by checks or hooks" >&2
-      # Only links into the Nix store (what mkWorkspaceRuntime creates); a
-      # developer's own node_modules symlink elsewhere is left alone, and
-      # real node_modules directories are pruned rather than descended into.
-      find . -name node_modules \( -type l -lname '/nix/store/*' -exec rm -f -- {} + -o -prune \)
+      farm=1
+    fi
+    # Any `node_modules` link that is dangling, into the store, or outside this
+    # checkout goes before pnpm runs, wherever it is: pnpm follows a link and
+    # writes through it, which is how an install in a worktree whose
+    # node_modules was hand-linked to the main checkout wrote into that
+    # checkout (ADR-058).  Only the links are removed, never what they point at;
+    # a link that stays inside the checkout is the developer's own and is kept.
+    jackpkgs_prune_tree
+    if [ "''${farm:-}" = 1 ]; then
       rm -rf node_modules
     fi
 

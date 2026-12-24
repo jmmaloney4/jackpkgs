@@ -306,15 +306,38 @@ in {
         fi
       '';
       ciLinkAssertions = lib.concatMapStrings (pkg: lib.concatMapStrings (ciLinkResolves pkg) (ciLinkDeps pkg)) (["."] ++ ciLinkPackages);
-      ciNodeModulesLinkCheck = pkgs.runCommand "ci-node-modules-link" {nativeBuildInputs = [ciNodeModulesLink];} ''
+      mkLinkCheck = cmd:
+        pkgs.runCommand cmd.name {nativeBuildInputs = [cmd];} ''
+          set -euo pipefail
+          mkdir ws && cd ws
+          cp ${pnpmLockfile} pnpm-lock.yaml
+          ${cmd.name}
+          missing=0
+          ${ciLinkAssertions}
+          [ "$missing" -eq 0 ]
+          touch $out
+        '';
+      ciNodeModulesLinkCheck = mkLinkCheck ciNodeModulesLink;
+
+      # `jackpkgs-node-link` (ADR-058): the same linker in every devshell whose
+      # project has a lockfile, run by the shellHook in a checkout that has no
+      # node_modules of its own.  Its refusals name the repairs.
+      nodeLinkEnabled = builtins.pathExists pnpmLockfile;
+      nodeLink = pkgs.writeShellScriptBin "jackpkgs-node-link" ''
         set -euo pipefail
-        mkdir ws && cd ws
-        cp ${pnpmLockfile} pnpm-lock.yaml
-        ci-node-modules-link
-        missing=0
-        ${ciLinkAssertions}
-        [ "$missing" -eq 0 ]
-        touch $out
+        ${jackpkgsLib.nodejs.mkCiNodeModulesLink {
+          inherit nodeModules;
+          name = "jackpkgs-node-link";
+          workspaceRoot = cfg.projectRoot;
+          packages = ciLinkPackages;
+          lockfileHash = builtins.hashFile "sha256" pnpmLockfile;
+          sha256sum = "${pkgs.coreutils}/bin/sha256sum";
+          onLockMoved = ''
+            echo "jackpkgs-node-link: this devshell was built for another lockfile, so its pinned tree would give stale versions. Either:" >&2
+            echo "jackpkgs-node-link:   jackpkgs-node-install   (a writable install of this checkout's lockfile; online, because the pinned deps lack the new packages)" >&2
+            echo "jackpkgs-node-link:   re-enter the devshell from this checkout (direnv reload / nix develop), which rebuilds the pinned tree for it" >&2
+          '';
+        }}
       '';
 
       # `jackpkgs-node-install`: a real, writable install in the checkout,
@@ -351,6 +374,7 @@ in {
       # Renovate bump of one without the other fails here.
       checks =
         lib.optionalAttrs ciLinkEnabled {ci-node-modules-link = ciNodeModulesLinkCheck;}
+        // lib.optionalAttrs nodeLinkEnabled {jackpkgs-node-link = mkLinkCheck nodeLink;}
         // lib.optionalAttrs (pnpmPin != null) {
           pnpm-version-pin =
             if pnpmPin == sysCfg.pnpmPackage.version
@@ -368,7 +392,7 @@ in {
           sysCfg.package
           sysCfg.pnpmPackage
           nodeInstall
-        ];
+        ] ++ lib.optional nodeLinkEnabled nodeLink;
 
         shellHook = ''
           node_modules_bin=""
@@ -390,24 +414,29 @@ in {
             echo ${lib.escapeShellArg "jackpkgs: package.json pins pnpm@${pnpmPin}, but this devshell provides pnpm ${sysCfg.pnpmPackage.version}; the pnpm-version-pin check fails until they match."} >&2
           ''}
 
-          # A checks/pre-commit run of mkWorkspaceRuntime against this
-          # checkout replaces node_modules entries with read-only links into
-          # the captured store tree.  pnpm's up-to-date check does not notice,
-          # so `pnpm install` silently no-ops against that state (ADR-047);
-          # point at the exit instead of leaving it to be rediscovered.
-          if [ -L "$PWD/node_modules/.pnpm" ]; then
-            echo "jackpkgs: node_modules is linked into the Nix store (left by a jackpkgs check or pre-commit hook run)." >&2
-            echo "jackpkgs: pnpm install will silently no-op against it. To restore a local install:" >&2
-            echo "jackpkgs:   rm -rf node_modules && find . -name node_modules -type l -delete && pnpm install" >&2
-          fi
-          ${jackpkgsLib.nodejs.warnDanglingNodeModules}
-
           # A fresh checkout or worktree has no node_modules, so source that
           # resolves imports by walking up the tree (pulumi up, tsx) finds
-          # nothing even though the tools on PATH work (jackpkgs#467).
-          if [ -f "$PWD/pnpm-lock.yaml" ] && [ ! -e "$PWD/node_modules" ]; then
-            echo "jackpkgs: no node_modules in this checkout; run 'jackpkgs-node-install' (offline, from the pinned deps)." >&2
-          fi
+          # nothing even though the tools on PATH work (jackpkgs#467).  Link
+          # the pinned tree in (read-only, instant) unless the checkout has its
+          # own install.  This also replaces a farm left by an older tree and
+          # removes hand-made links to another checkout, so nothing can write
+          # through them (ADR-058).  A lockfile that moved since this shell was
+          # built is refused with the repairs, never linked.
+          ${lib.optionalString nodeLinkEnabled ''
+            if [ -f "$PWD/pnpm-lock.yaml" ]; then
+              if [ -d "$PWD/node_modules" ] && [ ! -L "$PWD/node_modules" ] && [ -f "$PWD/node_modules/.modules.yaml" ] && [ ! -L "$PWD/node_modules/.modules.yaml" ]; then
+                :  # this checkout's own install: touch nothing
+              else
+                jackpkgs_fresh=0
+                [ -e "$PWD/node_modules" ] || jackpkgs_fresh=1
+                if JACKPKGS_NODE_LINK_QUIET=1 jackpkgs-node-link && [ "$jackpkgs_fresh" = 1 ]; then
+                  echo "jackpkgs: linked the pinned node_modules into this checkout (read-only). To change dependencies run 'jackpkgs-node-install'." >&2
+                fi
+                unset jackpkgs_fresh
+              fi
+            fi
+          ''}
+          ${jackpkgsLib.nodejs.warnDanglingNodeModules}
         '';
       };
 

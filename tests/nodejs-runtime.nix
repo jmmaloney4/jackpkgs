@@ -124,6 +124,54 @@
     test -f "node_modules/@test/needs-quoting/package.json"
     test "$(readlink "node_modules/@test/needs-quoting")" = "$PWD/packages/needs quoting"
   '';
+  # A sibling stands in for the main checkout: it holds a populated
+  # node_modules and a stale copy of the workspace package `lib`, and the
+  # checkout under test is nested inside it exactly as
+  # <repo>/.claude/worktrees/<slug> is, so Node's walk-up reaches it.
+  mkNestedTest = {
+    name,
+    setup ? "",
+    script ? runtime,
+    # Shell run after the script (or in place of it when `expectFail` is set).
+    assertions,
+    expectFail ? false,
+  }:
+    pkgs.runCommand "test-node-workspace-runtime-${name}" {nativeBuildInputs = [pkgs.nodejs];} ''
+      mkdir -p main/node_modules/lib main/node_modules/left-pad main/node_modules/only-in-main main/packages/app/node_modules/sentinel
+      echo '{"name":"lib","main":"index.js"}' > main/node_modules/lib/package.json
+      echo MAIN > main/node_modules/left-pad/marker
+      echo MAIN > main/packages/app/node_modules/sentinel/marker
+      mkdir -p main/.claude/worktrees/wt
+      cp -R ${workspaceRoot}/. main/.claude/worktrees/wt/
+      chmod -R u+w main
+      top="$PWD"
+      main="$top/main"
+      # Everything under main outside the nested checkout, with link targets.
+      snapshot() { (cd "$main" && find . -path ./.claude -prune -o -printf '%p %y %s %l\n' | sort); }
+      unchanged() { snapshot > "$top/main.after"; cmp "$top/main.before" "$top/main.after"; }
+      snapshot > "$top/main.before"
+      cd main/.claude/worktrees/wt
+
+      ${setup}
+
+      ${
+        if expectFail
+        then ''
+          rc=0
+          (set -euo pipefail; ${script}) 2> stderr || rc=$?
+          if [ "$rc" -eq 0 ]; then echo "FAIL: expected a refusal" >&2; exit 1; fi
+        ''
+        else "(set -euo pipefail; ${script})"
+      }
+
+      ${assertions}
+
+      # Whatever happened above, the other checkout is exactly as it was.
+      unchanged
+      echo "✅ ADR-058: ${name}"
+      touch "$out"
+    '';
+
 in {
   # The issue #358 regression: `pnpm install` leaves real per-package
   # node_modules directories behind, and `ln -sfn` linked *into* them.
@@ -251,7 +299,9 @@ in {
       ${helpers.nodejs.warnDanglingNodeModules}
     } 2> stderr
     grep -q '^jackpkgs: 4 node_modules link(s) point at a Nix store path that no longer exists' stderr
-    grep -q 'pnpm install --frozen-lockfile' stderr
+    grep -q 'jackpkgs-node-link ' stderr
+    grep -q 'jackpkgs-node-install ' stderr
+    if grep -q 'pnpm install' stderr; then echo 'FAIL: dangling notice still names a bare pnpm install' >&2; exit 1; fi
     # The subshell kept the glob options to itself.
     if [ "$(shopt -p nullglob dotglob || true)" != "$globs_before" ]; then
       echo "FAIL: glob options leaked" >&2; exit 1
@@ -284,6 +334,113 @@ in {
     text = helpers.nodejs.warnDanglingNodeModules;
   };
 
+  # --- ADR-058: nothing may reach another checkout; workspace packages -------
+  # --- resolve to this one -----------------------------------------------------
+
+  # The hand-made links agents create today: node_modules (and a package's
+  # node_modules) pointing into the main checkout, plus an entry link inside a
+  # real node_modules.  Every one is removed (the link only) and nothing under
+  # main changes; the pinned tree and the worktree's own packages take over.
+  testHandMadeLinksToAnotherCheckoutAreRemoved = mkNestedTest {
+    name = "foreign-links-removed";
+    setup = ''
+      ln -s "$main/node_modules" node_modules
+      ln -s "$main/packages/app/node_modules" packages/app/node_modules
+      # lib has no per-package tree in the pinned store, so the runtime never
+      # replaces this one; it must still not survive.
+      ln -s "$main/packages/app/node_modules" packages/lib/node_modules
+    '';
+    assertions = ''
+      test -d node_modules && test ! -L node_modules
+      test ! -e node_modules/only-in-main
+      test ! -e packages/app/node_modules/sentinel
+      test ! -L packages/lib/node_modules
+      test "$(readlink node_modules/left-pad)" = "${nodeModules}/node_modules/left-pad"
+    '';
+  };
+
+  # An entry link left inside a real node_modules (a partial hand-made farm, or
+  # an entry the new tree dropped) used to survive: the runtime only replaced
+  # the entries it knew about, so Node silently resolved main's package.
+  testStaleAndForeignEntriesDoNotSurvive = mkNestedTest {
+    name = "stale-entries";
+    setup = ''
+      mkdir -p node_modules
+      ln -s "$main/node_modules/only-in-main" node_modules/only-in-main
+      ln -s /nix/store/00000000000000000000000000000000-node_modules/node_modules/gone node_modules/gone
+    '';
+    assertions = ''
+      test ! -e node_modules/only-in-main && test ! -L node_modules/only-in-main
+      test ! -L node_modules/gone
+    '';
+  };
+
+  # The walk-up case itself (seven#1263).  The checkout sits inside main, whose
+  # node_modules holds a stale `lib`.  With `lib` linked, Node resolves it to
+  # THIS checkout's source.
+  testWorkspacePackageResolvesToThisCheckout = mkNestedTest {
+    name = "resolves-to-checkout";
+    assertions = ''
+      resolved="$(cd packages/app && node -p "require('fs').realpathSync(require.resolve('lib/package.json'))")"
+      test "$resolved" = "$PWD/packages/lib/package.json" || { echo "FAIL: lib resolved to $resolved" >&2; exit 1; }
+    '';
+  };
+
+  # A runtime whose package list omits a workspace package that a listed one
+  # depends on leaves that dependency to the walk-up.  It used to pass and run
+  # main's `lib`; it now refuses, naming both packages.
+  testRefusesWhenAWorkspaceDependencyWouldResolveElsewhere = mkNestedTest {
+    name = "refuses-walk-up";
+    script = helpers.nodejs.mkWorkspaceRuntime {
+      inherit nodeModules workspaceRoot;
+      packages = ["packages/app"];
+    };
+    expectFail = true;
+    assertions = ''
+      grep -q 'workspace package lib (needed by packages/app) does not resolve to this checkout' stderr
+      grep -q 'resolves to .*/main/node_modules/lib, outside this checkout' stderr
+    '';
+  };
+
+  # jackpkgs_assert_resolves tells "resolves outside" (1) from "resolves
+  # nowhere" (2), which the runtime treats differently for a package it links.
+  testAssertResolvesReportsMissingAsUnresolved = pkgs.runCommand "test-node-assert-resolves-missing" {} ''
+    mkdir -p work
+    cp -R ${workspaceRoot}/. work/
+    chmod -R u+w work
+    cd work
+    (set -euo pipefail; ${runtime})
+    rm node_modules/lib
+    rc=0
+    (
+      set -euo pipefail
+      ${helpers.linkHelpers}
+      jackpkgs_root="$(pwd -P)"
+      jackpkgs_assert_resolves packages/app lib
+    ) 2> stderr || rc=$?
+    test "$rc" -eq 2
+    echo "✅ ADR-058: missing link is reported as unresolved"
+    touch "$out"
+  '';
+
+  # A farm left by an older pinned tree is replaced as a whole.
+  testOlderFarmIsReplaced = mkRuntimeTest {
+    name = "older-farm";
+    setup = ''
+      old=/nix/store/00000000000000000000000000000000-node_modules
+      mkdir -p node_modules/@scope packages/app
+      ln -s "$old/node_modules/left-pad" node_modules/left-pad
+      ln -s "$old/node_modules/dropped-in-new-tree" node_modules/dropped-in-new-tree
+      ln -s "$old/node_modules/@scope/util" node_modules/@scope/util
+      ln -s "$old/packages/app/node_modules" packages/app/node_modules
+    '';
+    assertions = ''
+      ${commonAssertions}
+      test ! -L node_modules/dropped-in-new-tree
+      test ! -e node_modules/dropped-in-new-tree
+    '';
+  };
+
   # --- mkHookRuntime (jackpkgs#502) -----------------------------------------
 
   # State 2: the lockfile matches the pinned tree, so the hook links it exactly
@@ -313,7 +470,7 @@ in {
         exit 1
       fi
       grep -q 'pnpm-lock.yaml changed' stderr
-      grep -q 'pnpm install' stderr
+      grep -q 'jackpkgs-node-install' stderr
       grep -q '^jackpkgs: tsc:' stderr
     '';
     assertions = ''

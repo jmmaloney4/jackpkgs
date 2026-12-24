@@ -93,8 +93,8 @@
   # the runtime is that dependency resolution comes from the pinned tree, and a
   # loud-but-fatal alternative would break every working copy that has run
   # `pnpm install`.  It prints a notice when it does, since the developer loses
-  # their local install and needs `pnpm install` to get it back.  The notice is
-  # self-limiting — after the first run the destination is a symlink.
+  # their local install and needs `jackpkgs-node-install` to get it back.  The
+  # notice is self-limiting — after the first run the destination is a symlink.
   #
   # Emitted by both mkWorkspaceSymlinks and mkWorkspaceRuntime; redefining the
   # functions when both are used in one script is harmless.
@@ -102,13 +102,24 @@
   # `-` (a package directory named `-foo`, say) is treated as an operand rather
   # than as an option bundle.  The eval-time validators do not reject a leading
   # hyphen, so this is the layer that makes it harmless.
+  #
+  # Two rules hold for everything below (ADR-058): a link is only ever removed
+  # with `rm -f` on the link itself, never through it, so no helper can write
+  # into the directory a link points at; and a `node_modules` link that is
+  # dangling, points into the Nix store, or resolves outside the checkout
+  # ($jackpkgs_root, the physical working directory) is "unwanted" and does not
+  # survive a jackpkgs step.  A store link is the farm itself (re-created when
+  # still wanted); a link outside the checkout is the hand-made
+  # `node_modules -> <main checkout>/node_modules` that lets `pnpm install` write
+  # into another checkout and lets Node resolve another checkout's packages.
   linkHelpers = ''
     jackpkgs_link() {
       if [ -d "$2" ] && [ ! -L "$2" ]; then
-        echo "jackpkgs: replacing real directory $2 with a link into the pinned dependency tree (re-run 'pnpm install' to restore a local install)" >&2
+        echo "jackpkgs: replacing real directory $2 with a link into the pinned dependency tree (restore a local install with: jackpkgs-node-install)" >&2
       fi
       rm -rf -- "$2"
-      ln -s -- "$1" "$2"
+      # A concurrent run may have created the same link between the rm and here.
+      ln -s -- "$1" "$2" || [ "$(readlink -- "$2")" = "$1" ]
     }
 
     # Scope directories (node_modules/@foo) must be real directories we can
@@ -119,6 +130,90 @@
         rm -f -- "$1"
       fi
       mkdir -p -- "$1"
+    }
+
+    # jackpkgs_unwanted_link <path>: success when <path> is a symlink that must
+    # not stay (see above).  Sets jackpkgs_why to "foreign" (resolves outside the
+    # checkout) or "stale" (dangling, or into the Nix store).
+    jackpkgs_unwanted_link() {
+      [ -L "$1" ] || return 1
+      jackpkgs_why=stale
+      jackpkgs_target="$(cd -P -- "$1" 2>/dev/null && pwd -P)" || return 0
+      case "$jackpkgs_target" in
+        /nix/store/*) return 0 ;;
+        "$jackpkgs_root" | "$jackpkgs_root"/*) return 1 ;;
+      esac
+      jackpkgs_why=foreign
+      return 0
+    }
+
+    jackpkgs_pruned_foreign=0
+    jackpkgs_prune_one() {
+      if jackpkgs_unwanted_link "$1"; then
+        if [ "$jackpkgs_why" = foreign ]; then
+          jackpkgs_pruned_foreign=$((jackpkgs_pruned_foreign + 1))
+          echo "jackpkgs: removed $1, a link to $jackpkgs_target outside this checkout (only the link; its target was not touched)" >&2
+        fi
+        rm -f -- "$1"
+      fi
+    }
+
+    # jackpkgs_prune_links <node_modules>...: remove unwanted links at
+    # <node_modules> itself and among its entries (scope entries included).
+    # Entries are found by absolute link target, which is what a store farm or a
+    # hand-made link has and what a pnpm install's own (relative) links do not,
+    # so a real install is not walked link by link.
+    jackpkgs_prune_links() {
+      for jackpkgs_nm in "$@"; do
+        if [ -L "$jackpkgs_nm" ]; then
+          jackpkgs_prune_one "$jackpkgs_nm"
+          continue
+        fi
+        [ -d "$jackpkgs_nm" ] || continue
+        while IFS= read -r -d "" jackpkgs_entry; do
+          jackpkgs_prune_one "$jackpkgs_entry"
+        done < <(
+          find "$jackpkgs_nm" -mindepth 1 -maxdepth 1 -type l -lname '/*' -print0
+          for jackpkgs_scope in "$jackpkgs_nm"/@*; do
+            if [ -d "$jackpkgs_scope" ] && [ ! -L "$jackpkgs_scope" ]; then
+              find "$jackpkgs_scope" -mindepth 1 -maxdepth 1 -type l -lname '/*' -print0
+            fi
+          done
+        )
+      done
+    }
+
+    # jackpkgs_prune_tree: jackpkgs_prune_links over every node_modules in the
+    # checkout (links and real directories alike; real ones are not entered
+    # beyond their entries).
+    jackpkgs_prune_tree() {
+      while IFS= read -r -d "" jackpkgs_found; do
+        jackpkgs_prune_links "$jackpkgs_found"
+      done < <(find . \( -name .git -o -name .jj \) -prune -o -name node_modules -print0 -prune)
+    }
+
+    # jackpkgs_assert_resolves <package-dir> <dependency>: Node's lookup of
+    # <dependency> from <package-dir> (the nearest ancestor node_modules/<name>,
+    # symlinks followed) must land inside the checkout.  A package whose own
+    # node_modules is a store link has no workspace links, so the lookup walks
+    # up; in a worktree nested under another checkout it would walk right out
+    # of this one and run that checkout's code (seven#1263).  Prints the
+    # resolved location and fails otherwise.  Returns 2 when nothing resolves.
+    jackpkgs_assert_resolves() {
+      jackpkgs_at="$(cd -P -- "$jackpkgs_root/$1" 2>/dev/null && pwd -P)" || jackpkgs_at="$jackpkgs_root/$1"
+      while :; do
+        if [ -e "$jackpkgs_at/node_modules/$2" ]; then
+          jackpkgs_hit="$(cd -P -- "$jackpkgs_at/node_modules/$2" 2>/dev/null && pwd -P)" || jackpkgs_hit="$jackpkgs_at/node_modules/$2"
+          case "$jackpkgs_hit" in
+            "$jackpkgs_root"/*) return 0 ;;
+          esac
+          echo "jackpkgs: $1 depends on workspace package $2, which resolves to $jackpkgs_hit, outside this checkout ($jackpkgs_root)." >&2
+          return 1
+        fi
+        [ "$jackpkgs_at" = / ] && break
+        jackpkgs_at="$(dirname -- "$jackpkgs_at")"
+      done
+      return 2
     }
   '';
 
@@ -241,6 +336,7 @@
     else discoverPnpmPackages {inherit workspaceRoot fromYAML;};
 in {
   inherit
+    linkHelpers
     validateWorkspacePath
     validatePackageName
     expandWorkspaceGlob
@@ -439,8 +535,9 @@ in {
         if [ "$n" -gt 0 ]; then printf '%s %s' "$n" "$first"; else exit 1; fi
       )"; then
         echo "jackpkgs: ''${jackpkgs_dangling%% *} node_modules link(s) point at a Nix store path that no longer exists (e.g. ''${jackpkgs_dangling#* })," >&2
-        echo "jackpkgs: left by an older pinned tree and garbage-collected. Tools will report missing packages. Restore a local install:" >&2
-        echo "jackpkgs:   find . -name node_modules -type l -delete; rm -rf node_modules; pnpm install --frozen-lockfile" >&2
+        echo "jackpkgs: left by an older pinned tree and garbage-collected. Tools will report missing packages. Either of these repairs it:" >&2
+        echo "jackpkgs:   jackpkgs-node-link      (relink the pinned tree; instant, while pnpm-lock.yaml is unchanged)" >&2
+        echo "jackpkgs:   jackpkgs-node-install   (a writable install; offline while pnpm-lock.yaml is unchanged)" >&2
       fi
       unset jackpkgs_dangling
     '';
@@ -495,6 +592,42 @@ in {
       ${rootVar}="${storePath}/node_modules"
     '';
 
+    # Workspace dependencies a runtime over `packages` must resolve inside the
+    # checkout (ADR-058): for each package (and the root), every `workspace:`
+    # dependency it declares.  `linked` is true when that dependency is itself
+    # in `packages`, i.e. this runtime links it, so "resolves nowhere" is a
+    # defect there and only "resolves outside the checkout" is one elsewhere.
+    workspaceDependencyChecks = workspaceRoot: packages: let
+      manifest = pkg: let
+        path = workspaceRoot + "/${pkg}/package.json";
+      in
+        if builtins.pathExists path
+        then builtins.fromJSON (builtins.readFile path)
+        else {};
+      linkedNames = lib.filter (n: n != null) (map (pkg: (manifest pkg).name or null) packages);
+      workspaceDeps = pkg: let
+        m = manifest pkg;
+        all = (m.dependencies or {}) // (m.devDependencies or {}) // (m.optionalDependencies or {});
+      in
+        lib.attrNames (lib.filterAttrs (_: v: builtins.isString v && lib.hasPrefix "workspace:" v) all);
+    in
+      lib.concatMapStringsSep "\n" (
+        pkg:
+          lib.concatMapStringsSep "\n" (dep: ''
+            jackpkgs_rc=0
+            jackpkgs_assert_resolves ${lib.escapeShellArg pkg} ${lib.escapeShellArg dep} || jackpkgs_rc=$?
+            if [ "$jackpkgs_rc" -eq 1 ] || { [ "$jackpkgs_rc" -eq 2 ] && ${
+              if lib.elem dep linkedNames
+              then "true"
+              else "false"
+            }; }; then
+              echo ${lib.escapeShellArg "jackpkgs: workspace package ${dep} (needed by ${pkg}) does not resolve to this checkout's source after linking."} >&2
+              exit 1
+            fi
+          '')
+          (workspaceDeps pkg)
+      ) (["."] ++ packages);
+
     mkWorkspaceRuntime = {
       nodeModules,
       workspaceRoot,
@@ -509,6 +642,8 @@ in {
         exit 1
       fi
 
+      jackpkgs_root="$(pwd -P)"
+      jackpkgs_prune_links node_modules ${lib.concatMapStringsSep " " (pkg: lib.escapeShellArg "${validateWorkspacePath pkg}/node_modules") packages}
       jackpkgs_ensure_dir node_modules
       shopt -s dotglob nullglob
       for entry in "$nm_root"/*/; do
@@ -537,6 +672,8 @@ in {
         packages}
 
       ${mkWorkspaceSymlinks workspaceRoot packages}
+
+      ${workspaceDependencyChecks workspaceRoot packages}
 
       nm_bin="$nm_store/node_modules/.bin"
       if [ -d "$nm_bin" ]; then
@@ -592,8 +729,8 @@ in {
               echo ${lib.escapeShellArg "jackpkgs: ${hookName}: pnpm-lock.yaml changed after this hook's pinned node_modules was built,"}
               echo 'jackpkgs: so it would run against stale dependencies (a missing package here is not a code error).'
               echo 'jackpkgs: Fix it one of two ways:'
-              echo 'jackpkgs:   1. a local install, which hooks prefer from then on:'
-              echo 'jackpkgs:        find . -name node_modules -type l -delete; rm -rf node_modules; pnpm install'
+              echo 'jackpkgs:   1. a local install, which hooks prefer from then on (run inside the devshell):'
+              echo 'jackpkgs:        jackpkgs-node-install'
               echo 'jackpkgs:   2. re-evaluate the devshell (direnv reload) in the checkout that owns the hook config.'
             } >&2
             exit 1
@@ -632,23 +769,32 @@ in {
       packages,
       lockfileHash,
       sha256sum ? "sha256sum",
+      # The command's name, which prefixes every message; `jackpkgs-node-link`
+      # is the same linker for a developer's checkout (ADR-058).
+      name ? "ci-node-modules-link",
+      # Extra lines printed after the lockfile refusal: what to do about it.
+      # CI has no fallback and passes nothing; the devshell names the repairs.
+      onLockMoved ? "",
     }: ''
       if [ ! -f pnpm-lock.yaml ]; then
-        echo "ci-node-modules-link: run it from the pnpm workspace root (no pnpm-lock.yaml in $PWD)" >&2
+        echo "${name}: run it from the pnpm workspace root (no pnpm-lock.yaml in $PWD)" >&2
         exit 2
       fi
       jackpkgs_lock_hash="$(${sha256sum} pnpm-lock.yaml)"
       jackpkgs_lock_hash="''${jackpkgs_lock_hash%% *}"
       if [ "$jackpkgs_lock_hash" != ${lib.escapeShellArg lockfileHash} ]; then
-        echo "ci-node-modules-link: pnpm-lock.yaml ($jackpkgs_lock_hash) is not the lockfile the pinned tree was built from (${lockfileHash}); refusing" >&2
+        echo "${name}: pnpm-lock.yaml ($jackpkgs_lock_hash) is not the lockfile the pinned tree was built from (${lockfileHash}); refusing" >&2
+        ${onLockMoved}
         exit 3
       fi
-      if [ -f node_modules/.modules.yaml ] && [ ! -L node_modules/.modules.yaml ]; then
-        echo "ci-node-modules-link: node_modules already holds a pnpm install; refusing to replace it" >&2
+      if [ -f node_modules/.modules.yaml ] && [ ! -L node_modules/.modules.yaml ] && [ ! -L node_modules ]; then
+        echo "${name}: node_modules already holds a pnpm install; refusing to replace it" >&2
         exit 4
       fi
       ${mkWorkspaceRuntime {inherit nodeModules workspaceRoot packages;}}
-      echo "ci-node-modules-link: linked ${nodeModules} into $PWD (${toString (builtins.length packages)} workspace packages)" >&2
+      if [ -z "''${JACKPKGS_NODE_LINK_QUIET:-}" ]; then
+        echo "${name}: linked ${nodeModules} into $PWD (${toString (builtins.length packages)} workspace packages)" >&2
+      fi
     '';
   };
 }
