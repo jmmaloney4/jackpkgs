@@ -11,13 +11,13 @@ links are made.** Measured 2026-12-24 on itachi, in a throwaway worktree of
 room-of-requirement/seven at a0d5af1b, stack `deploy/services/k8s-mcp`, fleet
 identity, `gate-lock`, no `up` (evidence: jackpkgs#570):
 
-| node_modules state | `seven-deploy-lib` resolves to | tsc | vitest (29) | `pulumi preview` | seven's `realpath` guard |
-|---|---|---|---|---|---|
-| (a) none | unresolved | fail (TS2307) | fail | fail | refuses |
-| (b) hand-made links to the main checkout | **the main checkout** | **pass** | **pass** (vitest's own stack frame is in the other tree) | **pass** | refuses |
-| (c) `jackpkgs-node-install` | the worktree | pass | pass | pass | passes |
-| (d1) naive links into the pinned store | unresolved (the store has no workspace links) | fail | fail | fail | refuses |
-| (d2) `mkWorkspaceRuntime` layout (what the hooks build) | the worktree | pass | pass | pass | passes |
+| node_modules state                                      | `seven-deploy-lib` resolves to                | tsc           | vitest (29)                                              | `pulumi preview` | seven's `realpath` guard |
+| ------------------------------------------------------- | --------------------------------------------- | ------------- | -------------------------------------------------------- | ---------------- | ------------------------ |
+| (a) none                                                | unresolved                                    | fail (TS2307) | fail                                                     | fail             | refuses                  |
+| (b) hand-made links to the main checkout                | **the main checkout**                         | **pass**      | **pass** (vitest's own stack frame is in the other tree) | **pass**         | refuses                  |
+| (c) `jackpkgs-node-install`                             | the worktree                                  | pass          | pass                                                     | pass             | passes                   |
+| (d1) naive links into the pinned store                  | unresolved (the store has no workspace links) | fail          | fail                                                     | fail             | refuses                  |
+| (d2) `mkWorkspaceRuntime` layout (what the hooks build) | the worktree                                  | pass          | pass                                                     | pass             | passes                   |
 
 In state (b) all three tools succeed while Node loads the other checkout's
 `deploy/lib`. The preview text was identical across (b), (c) and (d2): the
@@ -111,8 +111,7 @@ mechanically on the paths it only guards.
    pinned tree) or `jackpkgs-node-install` (a writable install).
 
 What a developer sees the first time they enter a checkout: with a real install,
-nothing. With no `node_modules`, one line (`linked the pinned node_modules into
-<root> (read-only). To change dependencies run 'pnpm install' …`). With a foreign
+nothing. With no `node_modules`, one line (`linked the pinned node_modules into <root> (read-only). To change dependencies run 'pnpm install' …`). With a foreign
 link, one line naming the removed link. With a lockfile that moved since the
 devshell was built, the refusal and its two repairs, on every entry until the lock
 and the devshell agree.

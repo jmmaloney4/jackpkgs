@@ -499,7 +499,7 @@
                 test ! -L pkgs/foreign/node_modules && test ! -e pkgs/foreign/node_modules
                 node index.js | grep -qx "pass"
               )
-              grep -q 'removed node_modules, a link to .*/other/node_modules outside this checkout' ../install-linked.log
+              grep -q 'removed .*node_modules, a link to .*/other/node_modules outside this checkout' ../install-linked.log
               snapshot > ../other.after
               cmp ../other.before ../other.after
             '';

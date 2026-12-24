@@ -878,8 +878,11 @@ in {
       script
       && !lib.hasInfix "$PWD/node_modules/.bin" script
       # `ln -sfn` nests into an existing real directory instead of replacing
-      # it, which silently drops the pinned tree (issue #358).
-      && !lib.hasInfix "ln -sfn" script;
+      # it, which silently drops the pinned tree (issue #358).  jackpkgs_link
+      # uses it (ADR-058: it replaces an existing link instead of writing
+      # inside its target, which a concurrent run would hit) only after
+      # removing a real directory at the destination, so assert that removal.
+      && lib.hasInfix ''rm -rf -- "$2"'' script;
     expected = true;
   };
 
@@ -1047,7 +1050,7 @@ in {
         "cp -R"
       ]
       script
-      && !lib.hasInfix "ln -sfn" script;
+      && lib.hasInfix ''rm -rf -- "$2"'' script;
     expected = true;
   };
 

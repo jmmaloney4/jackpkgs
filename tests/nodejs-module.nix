@@ -132,13 +132,13 @@ in {
     expr = {
       check = withLock.checks ? jackpkgs-node-link;
       runsLinker = lib.hasInfix "JACKPKGS_NODE_LINK_QUIET=1 jackpkgs-node-link" hook;
-      # An own install is left alone: the hook tests for it before linking.
-      guardsOwnInstall = lib.hasInfix ".modules.yaml" hook;
+      # Found from the nearest lockfile, never past a .git.
+      walksToProjectRoot = lib.hasInfix ''[ ! -e "$jackpkgs_ws/.git" ]'' hook;
     };
     expected = {
       check = true;
       runsLinker = true;
-      guardsOwnInstall = true;
+      walksToProjectRoot = true;
     };
   };
 

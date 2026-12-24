@@ -116,6 +116,7 @@
     # The directory holding <path> must itself be inside the checkout: a parent
     # component that is a link to another checkout would turn the rm and the ln
     # below into writes there.
+    # shellcheck disable=SC2329
     jackpkgs_parent_ok() {
       : "''${jackpkgs_root:=$(pwd -P)}"
       jackpkgs_parent="$(cd -P -- "$(dirname -- "$1")" 2>/dev/null && pwd -P)" || return 1
@@ -129,6 +130,7 @@
     # jackpkgs_real_content <node_modules>: success when <node_modules> is a
     # real directory that holds something a farm never does: a regular file, or
     # a real directory other than a scope directory.
+    # shellcheck disable=SC2329
     jackpkgs_real_content() {
       [ -d "$1" ] && [ ! -L "$1" ] || return 1
       [ -n "$(find "$1" -mindepth 1 -maxdepth 1 \( -type f -o \( -type d ! -name '@*' \) \) -print | head -n 1)" ]
@@ -138,6 +140,7 @@
     # directory is never removed recursively: only an empty one is replaced and
     # anything else is a refusal.  Unset (checks and hooks, ADR-040), a real
     # directory is replaced with a notice, as before.
+    # shellcheck disable=SC2329
     jackpkgs_link() {
       jackpkgs_parent_ok "$2" || return 1
       if [ -d "$2" ] && [ ! -L "$2" ]; then
@@ -160,6 +163,7 @@
     # Scope directories (node_modules/@foo) must be real directories we can
     # write into.  A leftover symlink from a previous layout would point at a
     # read-only store path, so replace it rather than link into it.
+    # shellcheck disable=SC2329
     jackpkgs_ensure_dir() {
       jackpkgs_parent_ok "$1" || return 1
       if [ -L "$1" ]; then
@@ -171,6 +175,7 @@
     # jackpkgs_unwanted_link <path>: success when <path> is a symlink that must
     # not stay (see above).  Sets jackpkgs_why to "foreign" (resolves outside the
     # checkout) or "stale" (dangling, or into the Nix store).
+    # shellcheck disable=SC2329
     jackpkgs_unwanted_link() {
       [ -L "$1" ] || return 1
       jackpkgs_why=stale
@@ -184,6 +189,7 @@
     }
 
     jackpkgs_pruned_foreign=0
+    # shellcheck disable=SC2329
     jackpkgs_prune_one() {
       if jackpkgs_unwanted_link "$1"; then
         if [ "$jackpkgs_why" = foreign ]; then
@@ -200,6 +206,7 @@
     # store farm or a hand-made link has and what pnpm's own (relative) links do
     # not.  Plain shell and readlink without -f: these scripts also run on
     # darwin, where find has no -lname.
+    # shellcheck disable=SC2329
     jackpkgs_prune_links() {
       for jackpkgs_nm in "$@"; do
         if [ -L "$jackpkgs_nm" ]; then
@@ -233,6 +240,7 @@
     # checkout (links and real directories alike; real ones are not entered
     # beyond their entries).  Other checkouts nested in this one
     # (.claude/worktrees/*, .worktrees/*) are not this checkout's to clean.
+    # shellcheck disable=SC2329
     jackpkgs_prune_tree() {
       while IFS= read -r -d "" jackpkgs_found; do
         jackpkgs_prune_links "$jackpkgs_found"
@@ -251,6 +259,7 @@
     # checkout) the lookup must land on exactly that directory, so a sibling
     # checkout whose path shares a prefix, or a different package of this one,
     # is refused as well.  Without it only "inside the checkout" is required.
+    # shellcheck disable=SC2329
     jackpkgs_assert_resolves() {
       jackpkgs_at="$(cd -P -- "$jackpkgs_root/$1" 2>/dev/null && pwd -P)" || jackpkgs_at="$jackpkgs_root/$1"
       while :; do

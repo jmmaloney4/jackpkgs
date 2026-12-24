@@ -1,5 +1,6 @@
 {pkgs}:
-with pkgs.lib; let
+with pkgs.lib;
+let
   nodejsHelpers = import ./nodejs-helpers.nix {lib = pkgs.lib;};
 in rec {
   # Add your library functions here
