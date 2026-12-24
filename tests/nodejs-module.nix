@@ -122,37 +122,84 @@ in {
     expectedError.msg = "needs a pnpm-lock.yaml";
   };
 
-  # ADR-058: every devshell whose project has a lockfile carries
-  # jackpkgs-node-link, runs it from the shellHook, and has a check that links
-  # a scratch checkout; without a lockfile there is nothing to pin, so none of it.
-  testNodeLinkWithLockfile = let
-    withLock = evalPerSystem {};
-    hook = withLock.jackpkgs.outputs.nodejsDevShell.drvAttrs.shellHook;
+  # ADR-058: jackpkgs.nodejs.worktreeLinks.enable (off by default) is the one switch
+  # for the shellHook's automatic links and the pnpm wrapper.  Off, a consumer's
+  # shell entry is what it was before: it links nothing, adds neither command to
+  # the shell, prints the same hints under the same conditions, and there is no
+  # jackpkgs-node-link check.
+  testNodeLinkOffByDefault = let
+    off = evalPerSystem {};
+    shell = off.jackpkgs.outputs.nodejsDevShell;
+    hook = shell.drvAttrs.shellHook;
+    names = map (p: p.name or "") shell.nativeBuildInputs;
   in {
     expr = {
-      check = withLock.checks ? jackpkgs-node-link;
+      check = off.checks ? jackpkgs-node-link;
+      runsLinker = lib.hasInfix "jackpkgs-node-link" hook;
+      linkerOnPath = lib.any (n: lib.hasPrefix "jackpkgs-node-link" n) names;
+      guardOnPath = lib.elem "pnpm" names;
+      installHint = lib.hasInfix "no node_modules in this checkout; run 'jackpkgs-node-install'" hook;
+      farmHint = lib.hasInfix ''[ -L "$PWD/node_modules/.pnpm" ]'' hook;
+    };
+    expected = {
+      check = false;
+      runsLinker = false;
+      linkerOnPath = false;
+      guardOnPath = false;
+      installHint = true;
+      farmHint = true;
+    };
+  };
+
+  testNodeLinkWithOptionOn = let
+    on = evalPerSystem {jackpkgs.nodejs.worktreeLinks.enable = true;};
+    shell = on.jackpkgs.outputs.nodejsDevShell;
+    hook = shell.drvAttrs.shellHook;
+    names = map (p: p.name or "") shell.nativeBuildInputs;
+  in {
+    expr = {
+      check = on.checks ? jackpkgs-node-link;
       runsLinker = lib.hasInfix "JACKPKGS_NODE_LINK_QUIET=1 jackpkgs-node-link" hook;
+      linkerOnPath = lib.any (n: lib.hasPrefix "jackpkgs-node-link" n) names;
+      guardOnPath = lib.elem "pnpm" names;
       # Found from the nearest lockfile, never past a .git.
       walksToProjectRoot = lib.hasInfix ''[ ! -e "$jackpkgs_ws/.git" ]'' hook;
     };
     expected = {
       check = true;
       runsLinker = true;
+      linkerOnPath = true;
+      guardOnPath = true;
       walksToProjectRoot = true;
     };
   };
 
-  testNodeLinkAbsentWithoutLockfile = let
-    hook = perSystem.jackpkgs.outputs.nodejsDevShell.drvAttrs.shellHook;
+  # An enabled switch without a lockfile is a misconfiguration, not a silent no-op.
+  testNodeLinkRefusesWithoutLockfile = let
+    noLock =
+      (flakeParts.evalFlakeModule {inherit inputs;} {
+        systems = [system];
+        imports = [
+          pkgsModule
+          libModule
+          shellModule
+          nodejsModule
+          {
+            _module.check = false;
+            jackpkgs.nodejs = {
+              enable = true;
+              worktreeLinks.enable = true;
+              pnpmDepsHash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+              projectRoot = ./fixtures/checks/pnpm-workspace;
+            };
+          }
+        ];
+      }).config.perSystem
+      system;
   in {
-    expr = {
-      check = perSystem.checks ? jackpkgs-node-link;
-      runsLinker = lib.hasInfix "JACKPKGS_NODE_LINK_QUIET=1 jackpkgs-node-link" hook;
-    };
-    expected = {
-      check = false;
-      runsLinker = false;
-    };
+    expr = noLock.jackpkgs.outputs.nodejsDevShell.drvPath;
+    expectedError.type = "ThrownError";
+    expectedError.msg = "worktreeLinks.enable needs a pnpm-lock.yaml";
   };
 
   # jackpkgs#528: node_modules (and pnpmDeps) src is a pnpm-input fileset only.

@@ -84,14 +84,25 @@ mechanically on the paths it only guards.
    workspace package holds a real `node_modules` directory with real content
    gets no farm, no pruning and no message when entered; run by hand,
    `jackpkgs-node-link` says so and exits 4.
-3. **`jackpkgs-node-link` is the ensure step as a command** (the CI linker,
+3. **The automatic part is opt-in.** `jackpkgs.nodejs.worktreeLinks.enable`
+   (default `false`) gates the shellHook run and the `pnpm` wrapper (and the
+   `jackpkgs-node-link` command and check); a routine jackpkgs bump therefore
+   changes nothing in a consumer's shell. Off, the shellHook differs from before
+   only in the wording of the recovery hints and in skipping nested checkouts when
+   it scans for dangling links (verified by diffing the rendered hook and package
+   list of origin/main and this change). Unconditional, because it hardens paths
+   that already mutate: `jackpkgs-node-install` removing dangling, store and
+   foreign links, the removal rule and the resolve-inside-checkout postcondition
+   in `mkWorkspaceRuntime` (hooks, checks, `ci-node-modules-link`), and the
+   recovery text. Enabling it without a lockfile is an evaluation error.
+4. **`jackpkgs-node-link` is the ensure step as a command** (the CI linker,
    generalised: `ci-node-modules-link` keeps its name, messages and exit codes
    for sector7). Refusals: no lockfile `2`, lockfile moved `3` (with the repairs,
    never linked), real install present `4`. The devshell shellHook runs it from
    the nearest ancestor holding `pnpm-lock.yaml`, never past a `.git`, so a
    subdirectory entry or a worktree without a lockfile cannot link into the main
    checkout. Any failure prints the recovery command and the shell continues.
-4. **Postcondition, in `mkWorkspaceRuntime` itself.** After linking, for every
+5. **Postcondition, in `mkWorkspaceRuntime` itself.** After linking, for every
    package and every declared `workspace:` dependency, Node's lookup (nearest
    ancestor `node_modules/<name>`, symlinks followed, compared with `pwd -P`)
    must land on that package's directory **in this checkout**; a dependency the
@@ -100,19 +111,19 @@ mechanically on the paths it only guards.
    the devshell command all inherit it, so a seven recipe needs no copy of the
    guard; a Pulumi wrapper that runs `jackpkgs-node-link` before `up` fails loudly
    exactly where wrong code would do damage.
-5. **`jackpkgs-node-install` removes the same links before pnpm runs**, wherever
+6. **`jackpkgs-node-install` removes the same links before pnpm runs**, wherever
    they sit (a root `node_modules` that is itself a link included, which fixes
    state (d1)); a link that stays inside the checkout is the developer's own and
    is kept.
-6. **A `pnpm` wrapper, only when a farm is present** (alternative D, adopted
+7. **A `pnpm` wrapper, only when a farm is present** (alternative D, adopted
    after review): `install`, `add`, `remove`, `update` and the like run
    `jackpkgs-node-install` first, say so on stderr, then the same pnpm call. In
    every other case it is `exec pnpm "$@"`: same arguments, same exit code, no
    output.
-7. **Writes are race-safe:** a link is replaced with `ln -sfn`, which replaces an
+8. **Writes are race-safe:** a link is replaced with `ln -sfn`, which replaces an
    existing link instead of writing inside its target, so two shells entering one
    worktree both end with a correct farm.
-8. **One recovery text** in every message: `jackpkgs-node-link` (relink the
+9. **One recovery text** in every message: `jackpkgs-node-link` (relink the
    pinned tree) or `jackpkgs-node-install` (a writable install).
 
 What a developer sees the first time they enter a checkout: with a real install,

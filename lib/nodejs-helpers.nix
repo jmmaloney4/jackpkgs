@@ -594,12 +594,16 @@ in {
     # packages/<pkg> and deploy/services/<svc>.  Runs in a subshell so the
     # glob options never leak into the user's shell; prints nothing when
     # nothing dangles.
-    warnDanglingNodeModules = ''
+    mkWarnDanglingNodeModules = {
+      linkCommand ? true,
+    }: ''
       if jackpkgs_dangling="$(
         shopt -s nullglob dotglob
         n=0
         first=""
         for l in node_modules node_modules/* node_modules/@*/* */node_modules */*/node_modules */*/*/node_modules; do
+          # Other checkouts nested here (.claude/worktrees/*) are not this one's.
+          case "$l" in .claude/* | .worktrees/*) continue ;; esac
           if [ -L "$l" ] && [ ! -e "$l" ]; then
             n=$((n + 1))
             if [ -z "$first" ]; then first="$l"; fi
@@ -609,11 +613,15 @@ in {
       )"; then
         echo "jackpkgs: ''${jackpkgs_dangling%% *} node_modules link(s) point at a Nix store path that no longer exists (e.g. ''${jackpkgs_dangling#* })," >&2
         echo "jackpkgs: left by an older pinned tree and garbage-collected. Tools will report missing packages. Either of these repairs it:" >&2
-        echo "jackpkgs:   jackpkgs-node-link      (relink the pinned tree; instant, while pnpm-lock.yaml is unchanged)" >&2
+        ${lib.optionalString linkCommand ''echo "jackpkgs:   jackpkgs-node-link      (relink the pinned tree; instant, while pnpm-lock.yaml is unchanged)" >&2''}
         echo "jackpkgs:   jackpkgs-node-install   (a writable install; offline while pnpm-lock.yaml is unchanged)" >&2
       fi
       unset jackpkgs_dangling
     '';
+
+    # `jackpkgs-node-link` exists only with jackpkgs.nodejs.worktreeLinks.enable;
+    # this is the notice for a shell that has it.
+    warnDanglingNodeModules = mkWarnDanglingNodeModules {};
 
     # Capture the pnpm-installed node_modules trees from the current directory
     # into "$out" — the output contract from ADR-028: root dependencies at
