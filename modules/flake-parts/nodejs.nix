@@ -469,7 +469,6 @@ in {
                   unset jackpkgs_fresh
                 fi
                 unset jackpkgs_ws
-                    
             ''
             else ''
               # A checks/pre-commit run of mkWorkspaceRuntime against this
