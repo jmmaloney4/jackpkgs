@@ -122,6 +122,10 @@
 
       jackpkgs.pulumi.enable = false;
 
+      # Dogfood: `nix flake check` runs `checks.openspec-validate` over ./openspec
+      # (ADR-054), exactly as a consumer repo would.
+      jackpkgs.openspec.enable = true;
+
       perSystem = {
         system,
         pkgs,

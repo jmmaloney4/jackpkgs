@@ -1,0 +1,22 @@
+schema: spec-driven
+# Guidance handed to agents. The OpenSpec CLI does not enforce any of it.
+context: |
+  jackpkgs is a Nix flake of flake-parts modules, packages and templates that
+  consumer repos import. A pilot of spec-driven development (design 054 is the
+  OpenSpec module this repo dogfoods). Behaviour a consumer can observe goes in
+  specs; reasons for costly choices go in ADRs under docs/internal/designs/;
+  priority and ownership stay in GitHub issues. Link between them; do not
+  restate.
+  A requirement describes what a consumer states in Nix and what `nix flake
+  check` then does, not how the module is written. Name option paths and
+  output names; do not name helper functions.
+rules:
+  proposal:
+    - Keep it to about one page.
+    - Say what already covers the concern today, naming the file, before saying what is missing.
+  specs:
+    - State observable behaviour of a consumer's flake, not module internals.
+    - Every requirement is checkable by a scenario that can fail.
+  design:
+    - Write one only when there is a real choice or evidence to record.
+    - Put a choice that is costly to reverse in an ADR and link it.
