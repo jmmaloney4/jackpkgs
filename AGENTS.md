@@ -10,6 +10,10 @@
 
 Explore the relevant module/output rather than inventorying the whole repository. For Cursor-hosted agents, read `.cursor/CLOUD.md` once before setup/testing; it supplements these rules.
 
+## Validation
+
+- CI runs the flake checks on the pull request (`.github/workflows/nix.yml`). Do not run full flake checks (`nix flake check`) locally or on itachi; building one failing derivation to debug it is fine.
+
 ## README maintenance
 
 Keep `README.md` flake-only and accurate. Update it when anything changes that users consume.

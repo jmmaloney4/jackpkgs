@@ -10,6 +10,7 @@ These are cloud-specific pointers; follow the existing root `AGENTS.md` README a
 
 ## Validation and handoff
 
-- Prefer a targeted `nix eval` or relevant flake check while developing; run `nix flake check -L` before claiming repo-wide validation. Use `nix fmt -L` for formatting if available.
+- CI runs the flake checks on the pull request (`.github/workflows/nix.yml`); that run is the repo-wide validation. Do not run full flake checks (`nix flake check`) locally or on itachi.
+- While developing, use a targeted `nix eval`; building one failing derivation to debug it is fine. Use `nix fmt -L` for formatting if available.
 - Keep `README.md` flake-only and update public usage examples when outputs change, following root `AGENTS.md`.
 - Limit searches to affected outputs, avoid repeated full-repo discovery, and return changed paths, checks run, and any unverified behavior. Do not create polling loops or extra agent runs without a task-specific reason.
