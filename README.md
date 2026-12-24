@@ -414,7 +414,7 @@ in {
     - `python.pytest.enable` (bool, default `true`), `python.pytest.environment` (nullable package), `python.pytest.extraArgs` (list, default `["--import-mode=importlib"]`)
     - `python.numpydoc.enable` (bool, **default `false`** - explicit opt-in), `python.numpydoc.environment` (nullable package; `python.numpydoc.package` is a deprecated alias), `python.numpydoc.extraArgs` (list, default `[]`)
     - `typescript.tsc.enable` (bool, default `jackpkgs.nodejs.enable`), `typescript.tsc.packages`, `typescript.tsc.nodeModules`, `typescript.tsc.extraArgs`
-    - `vitest.enable` (bool, default `jackpkgs.nodejs.enable`), `vitest.packages`, `vitest.nodeModules`, `vitest.extraArgs`
+    - `vitest.enable` (bool, default `jackpkgs.nodejs.enable`), `vitest.packages`, `vitest.nodeModules`, `vitest.extraArgs`, `vitest.maxWorkers` (nullable int, default `$NIX_BUILD_CORES` else 2), `vitest.timeoutFactor` (int, default 4; scales vitest's 5 s test and 10 s hook timeouts)
     - `beancount.enable` (bool, default `false`), `beancount.ledgerFile` (nullable path, default `null`), `beancount.extraArgs` (list, default `[]`)
 
 **Quality-gate controls (single switch across CI + pre-commit):**

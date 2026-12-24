@@ -439,6 +439,30 @@ in {
           description = "Extra arguments to pass to Vitest";
           example = ["--coverage" "--reporter=verbose"];
         };
+
+        maxWorkers = mkOption {
+          type = types.nullOr types.ints.positive;
+          default = null;
+          description = ''
+            Upper bound on Vitest worker threads (`--maxWorkers`). When null the check uses
+            `$NIX_BUILD_CORES` (the cores the Nix daemon granted this build), or 2 if that is
+            unset or not a positive integer. Without a cap Vitest sizes its pool from
+            `os.availableParallelism()`, which inside a Nix build is the host's core count
+            (about 79 on an 80-core CI host), not the build's share.
+          '';
+          example = 4;
+        };
+
+        timeoutFactor = mkOption {
+          type = types.ints.positive;
+          default = 4;
+          description = ''
+            Multiplier applied to Vitest's default `testTimeout` (5 s) and `hookTimeout` (10 s)
+            in this check, which only runs in Nix builds on shared CI hosts where load makes a
+            quiet-host deadline a coin flip. Set to 1 to keep the defaults. Flags in `extraArgs`
+            come after these and win.
+          '';
+        };
       };
 
       beancount = {
@@ -1193,7 +1217,23 @@ in {
             '';
             checkCommands = ''
               echo "Testing (workspace root)..."
-              "$VITEST_BIN" ${lib.escapeShellArgs cfg.vitest.extraArgs} ${lib.escapeShellArgs vitestPackages}
+              # Cap the worker pool at the cores this build was granted: Vitest's default
+              # (os.availableParallelism()) sees the whole CI host, not the build's share.
+              ${
+                if cfg.vitest.maxWorkers != null
+                then "vitest_workers=${toString cfg.vitest.maxWorkers}"
+                else ''
+                  vitest_workers="''${NIX_BUILD_CORES:-2}"
+                  case "$vitest_workers" in
+                    "" | *[!0-9]* | 0) vitest_workers=2 ;;
+                  esac
+                ''
+              }
+              "$VITEST_BIN" \
+                --maxWorkers="$vitest_workers" --minWorkers=1 \
+                --testTimeout=${toString (5000 * cfg.vitest.timeoutFactor)} \
+                --hookTimeout=${toString (10000 * cfg.vitest.timeoutFactor)} \
+                ${lib.escapeShellArgs cfg.vitest.extraArgs} ${lib.escapeShellArgs vitestPackages}
             '';
           };
         };
