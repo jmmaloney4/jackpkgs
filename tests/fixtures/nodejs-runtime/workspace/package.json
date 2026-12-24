@@ -1,4 +1,7 @@
 {
 	"name": "nodejs-runtime-fixture",
-	"private": true
+	"private": true,
+	"devDependencies": {
+		"tools": "workspace:*"
+	}
 }

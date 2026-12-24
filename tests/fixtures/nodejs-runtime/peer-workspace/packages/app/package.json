@@ -1,0 +1,6 @@
+{
+	"name": "app",
+	"peerDependencies": {
+		"lib": "workspace:*"
+	}
+}

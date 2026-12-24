@@ -1,5 +1,8 @@
 {pkgs}:
-with pkgs.lib; rec {
+with pkgs.lib;
+let
+  nodejsHelpers = import ./nodejs-helpers.nix {lib = pkgs.lib;};
+in rec {
   # Add your library functions here
 
   # Isolated uv2nix Python environment builder (ADR 044)
@@ -269,12 +272,23 @@ with pkgs.lib; rec {
     export pnpm_config_pm_on_fail=ignore
     export pnpm_config_trust_lockfile=true
 
+    ${nodejsHelpers.linkHelpers}
+    jackpkgs_root="$(pwd -P)"
+
+    # A farm of store links (what mkWorkspaceRuntime leaves) makes `pnpm
+    # install` a silent no-op, so it goes first.
     if [ -L node_modules/.modules.yaml ] || [ -L node_modules/.pnpm ]; then
       echo "jackpkgs-node-install: removing node_modules links into the Nix store left by checks or hooks" >&2
-      # Only links into the Nix store (what mkWorkspaceRuntime creates); a
-      # developer's own node_modules symlink elsewhere is left alone, and
-      # real node_modules directories are pruned rather than descended into.
-      find . -name node_modules \( -type l -lname '/nix/store/*' -exec rm -f -- {} + -o -prune \)
+      farm=1
+    fi
+    # Any `node_modules` link that is dangling, into the store, or outside this
+    # checkout goes before pnpm runs, wherever it is: pnpm follows a link and
+    # writes through it, which is how an install in a worktree whose
+    # node_modules was hand-linked to the main checkout wrote into that
+    # checkout (ADR-058).  Only the links are removed, never what they point at;
+    # a link that stays inside the checkout is the developer's own and is kept.
+    jackpkgs_prune_tree
+    if [ "''${farm:-}" = 1 ]; then
       rm -rf node_modules
     fi
 
@@ -334,5 +348,84 @@ with pkgs.lib; rec {
       name = "jackpkgs-node-install";
       runtimeInputs = [nodePackage pnpmPackage pkgs.coreutils pkgs.findutils pkgs.gnutar pkgs.zstd pkgs.sqlite];
       text = nodejs.mkNodeInstallScript {inherit pnpmDeps lockfileHash;};
+    };
+
+  /*
+  The `pnpm` the devshell puts first on PATH (ADR-058).
+
+  A checkout holding the read-only link farm (`jackpkgs-node-link`) cannot take
+  `pnpm install`/`add`/...: pnpm tries to write into the Nix store and fails
+  with EROFS. So when the nearest workspace root (the closest directory at or
+  above $PWD with a pnpm-lock.yaml, never crossing a .git) holds a farm, a
+  command that changes node_modules first runs `jackpkgs-node-install`, which
+  replaces the farm with a writable install, and says so on stderr. Every other
+  call (no farm, or a command that does not change node_modules) is
+  `exec <pnpm> "$@"`: same arguments, same exit code, no output of its own.
+
+  `pnpm` and `nodeInstall` are absolute command paths.
+  */
+  nodejs.mkPnpmGuardScript = {
+    pnpm,
+    nodeInstall,
+  }: ''
+    jackpkgs_ws="$PWD"
+    while [ ! -f "$jackpkgs_ws/pnpm-lock.yaml" ] && [ ! -e "$jackpkgs_ws/.git" ] && [ "$jackpkgs_ws" != / ]; do
+      jackpkgs_ws="''${jackpkgs_ws%/*}"
+      [ -n "$jackpkgs_ws" ] || jackpkgs_ws=/
+    done
+    # The command is the first argument that is not an option (or an option's
+    # value): `pnpm --filter app add zod` and `pnpm -r install` change
+    # node_modules too.
+    jackpkgs_cmd=""
+    jackpkgs_skip=0
+    for jackpkgs_arg in "$@"; do
+      if [ "$jackpkgs_skip" = 1 ]; then
+        jackpkgs_skip=0
+        continue
+      fi
+      case "$jackpkgs_arg" in
+        -C | --dir | -F | --filter | --filter-prod | --reporter | --loglevel) jackpkgs_skip=1 ;;
+        -*) ;;
+        *)
+          jackpkgs_cmd="$jackpkgs_arg"
+          break
+          ;;
+      esac
+    done
+    case "$jackpkgs_cmd" in
+      install | i | add | remove | rm | uninstall | un | update | up | upgrade | dedupe | prune | rebuild | rb | patch | patch-commit | import | link | ln | unlink | fetch)
+        jackpkgs_why=""
+        if [ -L "$jackpkgs_ws/node_modules/.pnpm" ] || [ -L "$jackpkgs_ws/node_modules/.modules.yaml" ]; then
+          jackpkgs_why="is the read-only pinned link farm"
+        elif [ -L "$jackpkgs_ws/node_modules" ]; then
+          # A node_modules that is itself a link: pnpm would follow it and write
+          # into whatever it points at.  A link to a directory inside this
+          # checkout is the developer's own layout and is left to pnpm.
+          jackpkgs_root="$(cd -P -- "$jackpkgs_ws" 2>/dev/null && pwd -P)"
+          jackpkgs_to="$(cd -P -- "$jackpkgs_ws/node_modules" 2>/dev/null && pwd -P)" || jackpkgs_to=""
+          case "$jackpkgs_to" in
+            "$jackpkgs_root"/*) ;;
+            *) jackpkgs_why="is a link to ''${jackpkgs_to:-nowhere}, outside this checkout" ;;
+          esac
+        fi
+        if [ -n "$jackpkgs_why" ]; then
+          echo "jackpkgs: node_modules in $jackpkgs_ws $jackpkgs_why; running jackpkgs-node-install first (it replaces it with a writable install of this checkout)." >&2
+          (cd "$jackpkgs_ws" && ${nodeInstall}) || exit $?
+        fi
+        ;;
+    esac
+    exec ${pnpm} "$@"
+  '';
+
+  nodejs.mkPnpmGuard = {
+    pnpmPackage,
+    nodeInstall,
+  }:
+    pkgs.writeShellApplication {
+      name = "pnpm";
+      text = nodejs.mkPnpmGuardScript {
+        pnpm = "${pnpmPackage}/bin/pnpm";
+        nodeInstall = "${nodeInstall}/bin/jackpkgs-node-install";
+      };
     };
 }
