@@ -215,4 +215,6 @@ into the working command.
 ## Related
 
 ADR-028, ADR-040, ADR-047; jackpkgs#379, #450, #467, #502, #526, #369, #570;
-room-of-requirement/seven#1263, #1068; jmmaloney4/garden#3645.
+room-of-requirement/seven#1263, #1068; jmmaloney4/garden#3645. The same reroute applies when `node_modules` is itself a link to
+somewhere outside the checkout (pnpm would write through it); a link to a
+directory inside the checkout is the developer's own layout and is left alone.

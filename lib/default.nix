@@ -394,8 +394,22 @@ in rec {
     done
     case "$jackpkgs_cmd" in
       install | i | add | remove | rm | uninstall | un | update | up | upgrade | dedupe | prune | rebuild | rb | patch | patch-commit | import | link | ln | unlink | fetch)
+        jackpkgs_why=""
         if [ -L "$jackpkgs_ws/node_modules/.pnpm" ] || [ -L "$jackpkgs_ws/node_modules/.modules.yaml" ]; then
-          echo "jackpkgs: node_modules in $jackpkgs_ws is the read-only pinned link farm; running jackpkgs-node-install first (it replaces the farm with a writable install)." >&2
+          jackpkgs_why="is the read-only pinned link farm"
+        elif [ -L "$jackpkgs_ws/node_modules" ]; then
+          # A node_modules that is itself a link: pnpm would follow it and write
+          # into whatever it points at.  A link to a directory inside this
+          # checkout is the developer's own layout and is left to pnpm.
+          jackpkgs_root="$(cd -P -- "$jackpkgs_ws" 2>/dev/null && pwd -P)"
+          jackpkgs_to="$(cd -P -- "$jackpkgs_ws/node_modules" 2>/dev/null && pwd -P)" || jackpkgs_to=""
+          case "$jackpkgs_to" in
+            "$jackpkgs_root"/*) ;;
+            *) jackpkgs_why="is a link to ''${jackpkgs_to:-nowhere}, outside this checkout" ;;
+          esac
+        fi
+        if [ -n "$jackpkgs_why" ]; then
+          echo "jackpkgs: node_modules in $jackpkgs_ws $jackpkgs_why; running jackpkgs-node-install first (it replaces it with a writable install of this checkout)." >&2
           (cd "$jackpkgs_ws" && ${nodeInstall}) || exit $?
         fi
         ;;

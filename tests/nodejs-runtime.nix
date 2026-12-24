@@ -763,8 +763,7 @@ in {
       rc=0; PNPM_RC=3 run add left-pad > out 2> err || rc=$?
       test "$rc" -eq 3
       grep -q 'read-only pinned link farm; running jackpkgs-node-install first' err
-      test "$(cat log)" = "node-install in $PWD/ws
-      pnpm add left-pad"
+      test "$(tr '\n' '|' < log)" = "node-install in $PWD/ws|pnpm add left-pad|"
       : > log
 
       # Options before the command: still the same command.
@@ -784,6 +783,20 @@ in {
       test ! -s err
       test "$(cat log)" = "pnpm --version"
       mkdir -p ws/node_modules && ln -s /nix/store/x ws/node_modules/.pnpm
+
+      # A node_modules that is itself a link to another place: pnpm would write
+      # through it, so it is routed to node-install too; a link to a directory
+      # inside the checkout is the developer's own layout and passes straight through.
+      rm -rf ws/node_modules; mkdir -p other/node_modules ws/.nm-real; : > log
+      ln -s "$PWD/other/node_modules" ws/node_modules
+      run install 2> err
+      grep -q 'is a link to .*/other/node_modules, outside this checkout' err
+      test "$(tr '\n' '|' < log)" = "node-install in $PWD/ws|pnpm install|"
+      rm ws/node_modules; ln -s .nm-real ws/node_modules; : > log
+      run install > out 2> err
+      test ! -s err
+      test "$(cat log)" = "pnpm install"
+      rm ws/node_modules; mkdir -p ws/node_modules && ln -s /nix/store/x ws/node_modules/.pnpm; : > log
 
       # From a subdirectory the farm is found at the workspace root.
       mkdir -p ws/sub && (cd ws/sub && bash ../../guard.sh install) 2> err
