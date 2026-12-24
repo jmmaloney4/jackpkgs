@@ -139,6 +139,7 @@
   # <repo>/.claude/worktrees/<slug> is, so Node's walk-up reaches it.
   mkNestedTest = {
     name,
+    ws ? workspaceRoot,
     setup ? "",
     script ? runtime,
     # Shell run after the script (or in place of it when `expectFail` is set).
@@ -146,12 +147,12 @@
     expectFail ? false,
   }:
     pkgs.runCommand "test-node-workspace-runtime-${name}" {nativeBuildInputs = [pkgs.nodejs];} ''
-      mkdir -p main/node_modules/lib main/node_modules/left-pad main/node_modules/only-in-main main/packages/app/node_modules/sentinel
+      mkdir -p main/node_modules/lib main/node_modules/tools main/node_modules/left-pad main/node_modules/only-in-main main/packages/app/node_modules/sentinel
       echo '{"name":"lib","main":"index.js"}' > main/node_modules/lib/package.json
       echo MAIN > main/node_modules/left-pad/marker
       echo MAIN > main/packages/app/node_modules/sentinel/marker
       mkdir -p main/.claude/worktrees/wt
-      cp -R ${workspaceRoot}/. main/.claude/worktrees/wt/
+      cp -R ${ws}/. main/.claude/worktrees/wt/
       chmod -R u+w main
       top="$PWD"
       main="$top/main"
@@ -574,6 +575,149 @@ in {
     touch "$out"
   '';
 
+  # --- findings of the independent review (jackpkgs#571) ----------------------
+
+  # A farm that is already current is not torn down and rebuilt on every entry:
+  # a running tsc/vite in another terminal would see entries vanish.
+  testNodeLinkLeavesACurrentFarmAlone = pkgs.runCommand "test-node-link-current-farm" {} ''
+    mkdir -p work && cp -R ${workspaceRoot}/. work/ && chmod -R u+w work && cd work
+    printf '%s' ${lib.escapeShellArg pinnedLock} > pnpm-lock.yaml
+    (set -euo pipefail; JACKPKGS_NODE_LINK_QUIET=1; export JACKPKGS_NODE_LINK_QUIET; ${devLink})
+    ids() { stat -c '%i %n' node_modules/left-pad node_modules/@scope/util node_modules/lib packages/app/node_modules; }
+    before="$(ids)"
+    (set -euo pipefail; JACKPKGS_NODE_LINK_QUIET=1; export JACKPKGS_NODE_LINK_QUIET; ${devLink})
+    test "$before" = "$(ids)"
+    echo "✅ jackpkgs-node-link: a current farm is not rebuilt"
+    touch "$out"
+  '';
+
+  # A package directory that is itself a link into another checkout: the
+  # lookup and the expected directory would follow the same link and agree.
+  testRefusesAPackageDirectoryLinkedElsewhere = mkNestedTest {
+    name = "package-dir-linked-elsewhere";
+    setup = ''
+      mkdir -p "$main/packages/lib"
+      echo '{"name":"lib"}' > "$main/packages/lib/package.json"
+      rm -rf packages/lib
+      ln -s "$main/packages/lib" packages/lib
+      snapshot > "$top/main.before"
+    '';
+    expectFail = true;
+    assertions = ''
+      grep -q 'outside this checkout' stderr
+    '';
+  };
+
+  # Same, for the directory the runtime would create: mkdir -p must not create
+  # anything through a linked parent.
+  testMkdirThroughALinkedParentIsRefused = mkNestedTest {
+    name = "mkdir-linked-parent";
+    setup = ''
+      mkdir -p "$main/pk-real"
+      rm -rf packages
+      ln -s "$main/pk-real" packages
+      snapshot > "$top/main.before"
+    '';
+    expectFail = true;
+    assertions = ''
+      grep -q 'refusing to write' stderr
+      test ! -e "$main/pk-real/app"
+    '';
+  };
+
+  # A root-level workspace dependency that this runtime does not link is not its
+  # business: a hook over a subset of packages must not start failing because
+  # the main checkout above has that package.
+  testRootDependencyOutsideThePackageListIsNotRefused = mkNestedTest {
+    name = "root-dep-outside-list";
+    assertions = ''
+      test -L node_modules/lib
+    '';
+  };
+
+  # peerDependencies are checked like the others.
+  testPeerWorkspaceDependencyIsChecked = mkNestedTest {
+    name = "peer-dependency";
+    ws = ./fixtures/nodejs-runtime/peer-workspace;
+    script = helpers.nodejs.mkWorkspaceRuntime {
+      inherit nodeModules;
+      workspaceRoot = ./fixtures/nodejs-runtime/peer-workspace;
+      packages = ["packages/app"];
+    };
+    expectFail = true;
+    assertions = ''
+      grep -q 'workspace package lib (needed by packages/app)' stderr
+    '';
+  };
+
+  # A checkout whose node_modules is a link to a directory INSIDE it (the
+  # developer's own layout) is an install of its own, left as it is.
+  testNodeLinkLeavesAnInCheckoutLinkedInstallAlone = pkgs.runCommand "test-node-link-in-checkout-link" {} ''
+    mkdir -p work && cp -R ${workspaceRoot}/. work/ && chmod -R u+w work && cd work
+    printf '%s' ${lib.escapeShellArg pinnedLock} > pnpm-lock.yaml
+    mkdir -p .nm-real/.pnpm .nm-real/zod && : > .nm-real/.modules.yaml
+    ln -s .nm-real node_modules
+    before="$(find . -printf '%p %y %s %l\n' | sort | sha256sum)"
+    (set -euo pipefail; JACKPKGS_NODE_LINK_QUIET=1; export JACKPKGS_NODE_LINK_QUIET; ${devLink}) > ../out.txt 2> ../err.txt
+    test ! -s ../out.txt && test ! -s ../err.txt
+    test "$before" = "$(find . -printf '%p %y %s %l\n' | sort | sha256sum)"
+    echo "✅ jackpkgs-node-link: an in-checkout linked install is left alone"
+    touch "$out"
+  '';
+
+  # An own install plus a lockfile that moved since the devshell was built (nix
+  # direnv does not watch pnpm-lock.yaml): silent when quiet, as the shellHook runs it.
+  testNodeLinkOwnInstallWithMovedLockfileIsSilent = pkgs.runCommand "test-node-link-own-install-moved-lock" {} ''
+    mkdir -p work && cp -R ${workspaceRoot}/. work/ && chmod -R u+w work && cd work
+    printf 'lock-v2\n' > pnpm-lock.yaml
+    mkdir -p node_modules/.pnpm && : > node_modules/.modules.yaml
+    (set -euo pipefail; JACKPKGS_NODE_LINK_QUIET=1; export JACKPKGS_NODE_LINK_QUIET; ${devLink}) > ../out.txt 2> ../err.txt
+    test ! -s ../out.txt && test ! -s ../err.txt
+    echo "✅ jackpkgs-node-link: own install + moved lock is silent when quiet"
+    touch "$out"
+  '';
+
+  # Other checkouts nested in this one (git worktrees, submodules) are not
+  # cleaned by a run in this one.
+  testPruneTreeSkipsNestedCheckouts = pkgs.runCommand "test-prune-tree-nested" {} ''
+    mkdir -p work && cd work
+    gone=/nix/store/00000000000000000000000000000000-node_modules
+    mkdir -p node_modules wt/feature/node_modules vendor/sub/.git vendor/sub/node_modules
+    : > wt/feature/.git
+    ln -s "$gone/a" node_modules/a
+    ln -s "$gone/b" wt/feature/node_modules/b
+    ln -s "$gone/c" vendor/sub/node_modules/c
+    (
+      set -euo pipefail
+      ${helpers.linkHelpers}
+      jackpkgs_root="$(pwd -P)"
+      jackpkgs_prune_tree
+    )
+    test ! -L node_modules/a
+    test -L wt/feature/node_modules/b
+    test -L vendor/sub/node_modules/c
+    echo "✅ prune_tree skips nested checkouts"
+    touch "$out"
+  '';
+
+  # A dependency that is a link to a file does not "resolve inside the checkout".
+  testAssertResolvesRefusesALinkToAFile = pkgs.runCommand "test-assert-resolves-file-link" {} ''
+    mkdir -p work/pkg work/node_modules other && cd work
+    echo module.exports=1 > ../other/x.js
+    ln -s "$PWD/../other/x.js" node_modules/x
+    rc=0
+    (
+      set -euo pipefail
+      ${helpers.linkHelpers}
+      jackpkgs_root="$(pwd -P)"
+      jackpkgs_assert_resolves pkg x
+    ) 2> ../err.txt || rc=$?
+    test "$rc" -eq 1
+    grep -q 'not a directory that resolves' ../err.txt
+    echo "✅ assert_resolves refuses a link to a file"
+    touch "$out"
+  '';
+
   # --- the pnpm the devshell puts first --------------------------------------
 
   testPnpmGuard = let
@@ -622,6 +766,24 @@ in {
       test "$(cat log)" = "node-install in $PWD/ws
       pnpm add left-pad"
       : > log
+
+      # Options before the command: still the same command.
+      : > log
+      run --filter app add zod 2> err
+      grep -q 'running jackpkgs-node-install first' err
+      : > log
+      run -r install 2> err
+      grep -q 'running jackpkgs-node-install first' err
+      : > log
+      run -C sub run build > out 2> err
+      test ! -s err
+
+      # No coreutils on PATH (a bare environment): still a pass-through.
+      rm -rf ws/node_modules; : > log
+      (cd ws && PATH= ${pkgs.bash}/bin/bash ../guard.sh --version) > out 2> err
+      test ! -s err
+      test "$(cat log)" = "pnpm --version"
+      mkdir -p ws/node_modules && ln -s /nix/store/x ws/node_modules/.pnpm
 
       # From a subdirectory the farm is found at the workspace root.
       mkdir -p ws/sub && (cd ws/sub && bash ../../guard.sh install) 2> err

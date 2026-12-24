@@ -451,7 +451,8 @@ in {
               # built is refused with the repairs, never linked.
                 jackpkgs_ws="$PWD"
                 while [ ! -f "$jackpkgs_ws/pnpm-lock.yaml" ] && [ ! -e "$jackpkgs_ws/.git" ] && [ "$jackpkgs_ws" != / ]; do
-                  jackpkgs_ws="$(dirname -- "$jackpkgs_ws")"
+                  jackpkgs_ws="''${jackpkgs_ws%/*}"
+              [ -n "$jackpkgs_ws" ] || jackpkgs_ws=/
                 done
                 if [ -f "$jackpkgs_ws/pnpm-lock.yaml" ]; then
                   jackpkgs_fresh=0
@@ -468,7 +469,7 @@ in {
                   unset jackpkgs_fresh
                 fi
                 unset jackpkgs_ws
-                  
+                
             ''
             else ''
               # A checks/pre-commit run of mkWorkspaceRuntime against this

@@ -370,13 +370,33 @@ in rec {
   }: ''
     jackpkgs_ws="$PWD"
     while [ ! -f "$jackpkgs_ws/pnpm-lock.yaml" ] && [ ! -e "$jackpkgs_ws/.git" ] && [ "$jackpkgs_ws" != / ]; do
-      jackpkgs_ws="$(dirname -- "$jackpkgs_ws")"
+      jackpkgs_ws="''${jackpkgs_ws%/*}"
+      [ -n "$jackpkgs_ws" ] || jackpkgs_ws=/
     done
-    case "''${1:-}" in
+    # The command is the first argument that is not an option (or an option's
+    # value): `pnpm --filter app add zod` and `pnpm -r install` change
+    # node_modules too.
+    jackpkgs_cmd=""
+    jackpkgs_skip=0
+    for jackpkgs_arg in "$@"; do
+      if [ "$jackpkgs_skip" = 1 ]; then
+        jackpkgs_skip=0
+        continue
+      fi
+      case "$jackpkgs_arg" in
+        -C | --dir | -F | --filter | --filter-prod | --reporter | --loglevel) jackpkgs_skip=1 ;;
+        -*) ;;
+        *)
+          jackpkgs_cmd="$jackpkgs_arg"
+          break
+          ;;
+      esac
+    done
+    case "$jackpkgs_cmd" in
       install | i | add | remove | rm | uninstall | un | update | up | upgrade | dedupe | prune | rebuild | rb | patch | patch-commit | import | link | ln | unlink | fetch)
         if [ -L "$jackpkgs_ws/node_modules/.pnpm" ] || [ -L "$jackpkgs_ws/node_modules/.modules.yaml" ]; then
           echo "jackpkgs: node_modules in $jackpkgs_ws is the read-only pinned link farm; running jackpkgs-node-install first (it replaces the farm with a writable install)." >&2
-          (cd "$jackpkgs_ws" && ${nodeInstall} ) || exit $?
+          (cd "$jackpkgs_ws" && ${nodeInstall}) || exit $?
         fi
         ;;
     esac

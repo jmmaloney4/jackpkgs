@@ -200,10 +200,17 @@ into the working command.
 - The shellHook now mutates a checkout, in one state (no own install). It runs
   quietly, refuses with the recovery, never fails the shell, and a checkout with a
   real install sees nothing.
-- One adversarial review found, and this version fixes: cleanup walking into
-  nested worktrees, a link-parent write-through, the `ln` race, a ci-link test
-  that misread a linked `node_modules` as an install, and a postcondition that
-  tested a path prefix instead of equality.
+- Two adversarial reviews found, and this version fixes: cleanup walking into
+  nested worktrees and submodules, a link-parent write-through (including
+  `mkdir -p` through a linked package parent), the `ln` race, a ci-link test that
+  misread a linked `node_modules` as an install, a postcondition that tested a
+  path prefix instead of equality and could be fooled by a package directory (or
+  a dependency) that is itself a link elsewhere or to a file, peer dependencies
+  left unchecked, a root-package check that could refuse a hook over a package
+  subset, a farm torn down and rebuilt on every shell entry, an own install plus
+  a moved lockfile printing on every entry, an in-checkout link to the
+  developer's own install being replaced, the pnpm wrapper missing options before
+  the command and needing `dirname`.
 
 ## Related
 
