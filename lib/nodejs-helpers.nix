@@ -131,7 +131,7 @@
     # a real directory other than a scope directory.
     jackpkgs_real_content() {
       [ -d "$1" ] && [ ! -L "$1" ] || return 1
-      [ -n "$(find "$1" -mindepth 1 -maxdepth 1 \( -type f -o \( -type d ! -name '@*' \) \) -print -quit)" ]
+      [ -n "$(find "$1" -mindepth 1 -maxdepth 1 \( -type f -o \( -type d ! -name '@*' \) \) -print | head -n 1)" ]
     }
 
     # With jackpkgs_keep_real set (the developer-facing linker), a real
@@ -196,9 +196,10 @@
 
     # jackpkgs_prune_links <node_modules>...: remove unwanted links at
     # <node_modules> itself and among its entries (scope entries included).
-    # Entries are found by absolute link target, which is what a store farm or a
-    # hand-made link has and what a pnpm install's own (relative) links do not,
-    # so a real install is not walked link by link.
+    # Only entries whose link target is absolute are examined, which is what a
+    # store farm or a hand-made link has and what pnpm's own (relative) links do
+    # not.  Plain shell and readlink without -f: these scripts also run on
+    # darwin, where find has no -lname.
     jackpkgs_prune_links() {
       for jackpkgs_nm in "$@"; do
         if [ -L "$jackpkgs_nm" ]; then
@@ -206,16 +207,25 @@
           continue
         fi
         [ -d "$jackpkgs_nm" ] || continue
-        while IFS= read -r -d "" jackpkgs_entry; do
-          jackpkgs_prune_one "$jackpkgs_entry"
-        done < <(
-          find "$jackpkgs_nm" -mindepth 1 -maxdepth 1 -type l -lname '/*' -print0
-          for jackpkgs_scope in "$jackpkgs_nm"/@*; do
-            if [ -d "$jackpkgs_scope" ] && [ ! -L "$jackpkgs_scope" ]; then
-              find "$jackpkgs_scope" -mindepth 1 -maxdepth 1 -type l -lname '/*' -print0
-            fi
-          done
-        )
+        for jackpkgs_entry in "$jackpkgs_nm"/* "$jackpkgs_nm"/.[!.]*; do
+          if [ -L "$jackpkgs_entry" ]; then
+            case "$(readlink -- "$jackpkgs_entry")" in
+              /*) jackpkgs_prune_one "$jackpkgs_entry" ;;
+            esac
+          elif [ -d "$jackpkgs_entry" ]; then
+            case "$jackpkgs_entry" in
+              */@*)
+                for jackpkgs_member in "$jackpkgs_entry"/*; do
+                  if [ -L "$jackpkgs_member" ]; then
+                    case "$(readlink -- "$jackpkgs_member")" in
+                      /*) jackpkgs_prune_one "$jackpkgs_member" ;;
+                    esac
+                  fi
+                done
+                ;;
+            esac
+          fi
+        done
       done
     }
 
