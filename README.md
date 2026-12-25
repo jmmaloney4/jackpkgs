@@ -352,13 +352,13 @@ in {
 
   - Enables pre-commit with `treefmt`, `nbstripout` (`.ipynb`), ADR checks, Python hooks (`ty`, `ruff`, `pytest`; opt-in: `numpydoc`), and `tsc`/`vitest` (at `pre-push` stage).
 
-  - `numpydoc` is **opt-in** via `jackpkgs.checks.python.numpydoc.enable = true;`.
+  - `numpydoc` is **opt-in** via `jackpkgs.checks.python.numpydoc.enable = true;`. When enabled, the hook runs `jackpkgs-numpydoc-run-hook` on matched staged `.py` files (pre-commit passes filenames; no `--walk`).
 
   - **Dependency:** `jackpkgs.checks` options and CI check derivations come from `modules/flake-parts/checks.nix`, which is imported only by `flakeModules.default`. There is no `flakeModules.checks` named export. A la carte `flakeModules.pre-commit` alone does not load the checks module.
 
   - **Important:** Python tooling hooks require dev tools in the selected Python environment. See [Common Patterns: Dev Tools with Pre-commit](#common-patterns-dev-tools-with-pre-commit) below.
 
-  - Hook enables and `extraArgs` are controlled by `jackpkgs.checks` (see below). `jackpkgs.pre-commit` controls only **package** and **nodeModules** overrides.
+  - Hook enables and tool `extraArgs` are controlled by `jackpkgs.checks` (see below); numpydoc also exposes `ignore` and no longer accepts non-empty `extraArgs`. `jackpkgs.pre-commit` controls only **package** and **nodeModules** overrides.
 
   - Python package defaults are chained: set `python.ty.environment` once, and `python.ruff.package`, `python.pytest.package`, and `python.numpydoc.package` inherit it by default.
 
@@ -397,7 +397,7 @@ in {
   - Adds CI checks **and controls quality-gate enables/args** for both CI checks and pre-commit hooks. Setting `jackpkgs.checks.python.ty.enable = false` disables the CI check *and* the pre-commit hook with a single option.
   - **Python CI Environment Selection (ADR 045):**
     - Set `jackpkgs.checks.python.environment` to declare, in one place, the environment all Python checks (and the pre-commit/just tool selection) resolve against. Per-check overrides live at `python.pytest.environment`, `python.ty.environment`, `python.ruff.environment`, and `python.numpydoc.environment` (the notebook-ruff checks follow `ruff.environment`).
-    - **These env options (and `python.ty.package`) are per-system** — set them inside a `perSystem = { config, ... }:` block, which is where `config.jackpkgs.outputs.pythonEnvironments.*` resolves. The scalar `enable`/`extraArgs` knobs stay at the flake top level (mirrors how `jackpkgs.pre-commit.python.*` is structured).
+    - **These env options (and `python.ty.package`) are per-system** — set them inside a `perSystem = { config, ... }:` block, which is where `config.jackpkgs.outputs.pythonEnvironments.*` resolves. Scalar knobs (`enable`, per-tool `extraArgs`, and `python.numpydoc.ignore`) stay at the flake top level (mirrors how `jackpkgs.pre-commit.python.*` is structured).
     - Resolution per check: per-check `.environment` → global `checks.python.environment` → legacy fallback chain. Falling through to the legacy chain emits an eval-time warning recommending the explicit option.
     - Legacy fallback chain (unchanged; used only when neither option is set):
       1. `config.jackpkgs.outputs.pythonDefaultEnv` when defined
@@ -412,7 +412,7 @@ in {
     - `python.ty.enable` (bool, default `true`), `python.ty.package` (nullable package, default `pkgs.ty` — the ty binary; **per-system**), `python.ty.environment` (nullable package — ty's `--python` target; **per-system**), `python.ty.extraArgs` (list, default `[]`)
     - `python.ruff.enable` (bool, default `true`), `python.ruff.environment` (nullable package), `python.ruff.extraArgs` (list, default `["--no-cache"]`)
     - `python.pytest.enable` (bool, default `true`), `python.pytest.environment` (nullable package), `python.pytest.extraArgs` (list, default `["--import-mode=importlib"]`)
-    - `python.numpydoc.enable` (bool, **default `false`** - explicit opt-in), `python.numpydoc.environment` (nullable package; `python.numpydoc.package` is a deprecated alias), `python.numpydoc.extraArgs` (list, default `[]`)
+    - `python.numpydoc.enable` (bool, **default `false`** - explicit opt-in), `python.numpydoc.environment` (nullable package; `python.numpydoc.package` is a deprecated alias), `python.numpydoc.ignore` (list of str, default `[]` — numpydoc validation codes passed to `run_hook(..., ignore=...)`), `python.numpydoc.extraArgs` (deprecated list, default `[]`; only `[]` is accepted — any other value fails evaluation; use `[tool.numpydoc_validation]` in `pyproject.toml` (or `[tool:numpydoc_validation]` in `setup.cfg`) and `python.numpydoc.ignore` instead)
     - `typescript.tsc.enable` (bool, default `jackpkgs.nodejs.enable`), `typescript.tsc.packages`, `typescript.tsc.nodeModules`, `typescript.tsc.extraArgs`
     - `vitest.enable` (bool, default `jackpkgs.nodejs.enable`), `vitest.packages`, `vitest.nodeModules`, `vitest.extraArgs`, `vitest.maxWorkers` (nullable int, default `$NIX_BUILD_CORES` else 2), `vitest.timeoutFactor` (int, default 4; scales vitest's 5 s test and 10 s hook timeouts)
     - `beancount.enable` (bool, default `false`), `beancount.ledgerFile` (nullable path, default `null`), `beancount.extraArgs` (list, default `[]`)
@@ -429,8 +429,9 @@ perSystem = { config, ... }: {
   jackpkgs.checks.python.environment = config.jackpkgs.outputs.pythonEnvironments.dev;
 };
 
-# Enable numpydoc in both surfaces (opt-in):
+# Enable numpydoc in both surfaces (opt-in); config lives in pyproject.toml / setup.cfg:
 jackpkgs.checks.python.numpydoc.enable = true;
+jackpkgs.checks.python.numpydoc.ignore = ["GL08"];  # optional per-code ignores (flake + hook)
 
 # Override ruff args for both surfaces:
 jackpkgs.checks.python.ruff.extraArgs = ["--no-cache" "--select" "ALL"];
@@ -456,6 +457,8 @@ jackpkgs.pre-commit.python.ty.environment = myCustomPythonEnv;
 | `numpydoc` | `numpydoc`          | `numpydoc`      | commit       | **disabled**                        |
 | `tsc`      | `tsc`               | `tsc`           | commit       | enabled when `nodejs.enable`        |
 | `vitest`   | `vitest`            | `vitest`        | **pre-push** | enabled when `nodejs.enable`        |
+
+The `numpydoc` flake check and pre-commit hook both use `jackpkgs-numpydoc-run-hook` (`lib/numpydoc-run-hook.nix`), which calls `numpydoc.hooks.validate_docstrings.run_hook`. CI runs `jackpkgs-numpydoc-run-hook --walk` from the check source tree; pre-commit runs the same binary on staged `.py` paths. Put check selection and exclusions in `[tool.numpydoc_validation]` (`pyproject.toml`) or `[tool:numpydoc_validation]` (`setup.cfg`); use `jackpkgs.checks.python.numpydoc.ignore` for additional per-code ignores shared by both surfaces.
 
 The Node hooks (`tsc`, `vitest`, `biome`) run against the pinned `nodeModules`
 derivation, so they replace the working copy's root and per-package
@@ -918,12 +921,18 @@ jackpkgs.python = {
 
 **Step 3 (optional): Opt in to numpydoc in checks + pre-commit**
 
-`numpydoc` is disabled by default. Enable it explicitly when you want docstring validation:
+`numpydoc` is disabled by default. Enable it explicitly when you want docstring validation. Configure checks in `pyproject.toml` (or `setup.cfg`); optional Nix-side per-code ignores apply to both the flake check and the pre-commit hook:
+
+```toml
+# pyproject.toml
+[tool.numpydoc_validation]
+checks = ["all"]
+```
 
 ```nix
 jackpkgs.checks.python.numpydoc = {
   enable = true;
-  extraArgs = ["--checks" "all"];
+  ignore = ["GL08"];  # optional; passed to run_hook(..., ignore=...)
 };
 ```
 
