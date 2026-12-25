@@ -11,9 +11,19 @@
 #          version      :: dir -> string   `package.version`, resolving
 #                                          `version.workspace = true`
 #          isMember     :: dir -> bool
+#          rustVersion  :: dir -> string | null  `package.rust-version`,
+#                                          resolving `rust-version.workspace = true`;
+#                                          null when undeclared
+#          rustVersionViolations :: rustcVersion -> [{ member, declared }]
+#                                          members whose effective rust-version
+#                                          is newer than `rustcVersion`
 #          assertMember :: { crate, subdir } -> bool  (assertion; throws when
 #                                                      subdir is not a member)
 #        }
+#
+#   semverOrNull v -> string | null            `1.75` / `1.75.0` only
+#   manifestRustcVersion manifest -> string | null
+#                                              rustc version of a fenix manifest
 #
 #   cargoSourceConfig { lockFile, vendorDir, mode } -> string
 #     The text of a `.cargo/config.toml` that makes bare `cargo` read the same
@@ -25,6 +35,42 @@
 # misunderstood would build the wrong source set and still look healthy.
 {lib}: let
   normalize = dir: lib.removeSuffix "/" (lib.removePrefix "./" dir);
+
+  # `1.75` and `1.75.0` are the same version to cargo; `lib.versionOlder`
+  # would order the shorter one first.
+  padVersion = v: let
+    parts = lib.splitString "." v;
+  in
+    lib.concatStringsSep "." (parts ++ lib.replicate (lib.max 0 (3 - lib.length parts)) "0");
+
+  # A compiler version as cargo prints it, or null for anything else. Measured
+  # 2026-12-23: fenix names its toolchain derivations by release date
+  # (`rustc-stable-2026-11-27`, `.version` the same date), so
+  # `lib.getVersion` on them is a date that sorts above every real version and
+  # would make a version guard pass silently.
+  semverOrNull = v:
+    if builtins.isString v && builtins.match "[0-9]+\\.[0-9]+(\\.[0-9]+)?" v != null
+    then v
+    else null;
+
+  # The rustc version of a fenix manifest (`fenix.packages.<system>.stable.manifest`).
+  # The manifest carries no version field, only download URLs named
+  # `rustc-<version>-<triple>.tar.*`; any one target names the release.
+  manifestRustcVersion = manifest: let
+    urls = lib.mapAttrsToList (_: t: t.url or "") (manifest.pkg.rustc.target or {});
+    versions = lib.filter (v: v != null) (map (
+        url: let
+          m = builtins.match ".*/rustc-([0-9]+\\.[0-9]+\\.[0-9]+)-[^/]*" url;
+        in
+          if m == null
+          then null
+          else builtins.head m
+      )
+      urls);
+  in
+    if versions == []
+    then null
+    else builtins.head versions;
 
   mkWorkspace = {root}: let
     manifestOf = dir: builtins.fromTOML (builtins.readFile (root + "/${dir}/Cargo.toml"));
@@ -101,6 +147,32 @@
 
     isMember = dir: lib.elem (normalize dir) checkedMembers;
 
+    # Cargo's effective `rust-version` of a member. Undeclared is null, not an
+    # error: cargo treats it as "any compiler". `rust-version.workspace = true`
+    # with no root value is a manifest cargo itself refuses, so it throws.
+    rustVersion = dir: let
+      v = (manifestOf dir).package.rust-version or null;
+    in
+      if builtins.isString v
+      then v
+      else if builtins.isAttrs v && (v.workspace or false)
+      then workspaceTable.package.rust-version or (throw "jackpkgs.rust: ${dir} sets `rust-version.workspace = true` but the root manifest has no [workspace.package] rust-version.")
+      else null;
+
+    # Members whose effective rust-version is newer than the toolchain's rustc.
+    rustVersionViolations = rustcVersion:
+      lib.concatMap (
+        dir: let
+          declared = rustVersion dir;
+        in
+          lib.optional (declared != null && lib.versionOlder (padVersion rustcVersion) (padVersion declared))
+          {
+            member = dir;
+            inherit declared;
+          }
+      )
+      checkedMembers;
+
     # `assert w.assertMember {...}; value` refuses a crate whose `subdir` is
     # not a workspace member. `cargo build` in a subdirectory that is not a
     # member builds a different (or no) workspace, so it is caught at eval.
@@ -161,5 +233,5 @@
         directory = "${vendorDir}"
       '';
 in {
-  inherit mkWorkspace cargoSourceConfig parseGitSource;
+  inherit mkWorkspace cargoSourceConfig parseGitSource padVersion semverOrNull manifestRustcVersion;
 }

@@ -75,6 +75,7 @@ If an ADR is superseded, add cross-links in both directions.
 | 055 | [Github Packages Auth](055-github-packages-auth.md)                                                                          | Proposed   |
 | 056 | [Multi-Project TypeScript Lint in `just lint`](056-multi-project-typescript-lint.md)                                         | Proposed   |
 | 057 | [Nixpkgs Package Override Pattern for Critical Tools](057-nixpkgs-package-override-pattern.md)                               | Accepted   |
+| 058 | [`jackpkgs.checks.rust` — clippy and test gates, one derivation per check](058-rust-checks.md)                               | Accepted   |
 
 ## Template
 

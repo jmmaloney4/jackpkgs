@@ -27,6 +27,9 @@ would copy 1100 lines of which the generic part is perhaps 150; the rest is
 zeus-specific (a nautilus patch queue, maturin wheels, seeded third-party
 builds, an eh-frame guard, clippy debt, a redis integration).
 
+> The clippy options and the checks moved to `jackpkgs.checks.rust.*`, and a
+> `rust-test` check was added: see [ADR-058](058-rust-checks.md).
+
 ## Decision
 
 Add `modules/flake-parts/rust.nix` (`flakeModules.rust`, also in `default`),

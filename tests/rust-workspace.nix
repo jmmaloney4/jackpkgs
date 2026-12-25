@@ -142,4 +142,92 @@ in {
     });
     expected = true;
   };
+
+  # rust-version: hard-coded, inherited from [workspace.package], undeclared.
+  # Each case has a control showing the resolver does not just return the root
+  # value for every member.
+  testRustVersionHardCoded = {
+    expr = (rustLib.mkWorkspace {root = fixtures + "/rv-hard";}).rustVersion "crates/crate-a";
+    expected = "9.0";
+  };
+
+  testRustVersionInherited = {
+    expr = (rustLib.mkWorkspace {root = fixtures + "/rv-inherit";}).rustVersion "crates/crate-b";
+    expected = "9.0";
+  };
+
+  # Control: the root declares one, but a member that does not inherit has none.
+  testRustVersionRootValueNotInheritedImplicitly = {
+    expr = (rustLib.mkWorkspace {root = fixtures + "/rv-root-only";}).rustVersion "crates/crate-c";
+    expected = null;
+  };
+
+  testRustVersionUndeclared = {
+    expr = workspace.rustVersion "crates/hello";
+    expected = null;
+  };
+
+  # "9.0" and "9.0.0" are one version to cargo.
+  testPadVersion = {
+    expr = map rustLib.padVersion ["1" "1.75" "1.75.1"];
+    expected = ["1.0.0" "1.75.0" "1.75.1"];
+  };
+
+  # The compiler's own version: fenix names its derivations by date, so the
+  # version comes from the manifest's download URLs, and a date is never one.
+  testSemverOrNull = {
+    expr = map rustLib.semverOrNull ["1.75" "1.75.0" "2026-11-27" "rustc-1.75.0" ""];
+    expected = ["1.75" "1.75.0" null null null];
+  };
+
+  testManifestRustcVersionFromUrls = {
+    expr = rustLib.manifestRustcVersion {
+      pkg.rustc.target = {
+        aarch64-apple-darwin.url = "https://static.rust-lang.org/dist/2026-11-27/rustc-1.100.1-aarch64-apple-darwin.tar.gz";
+        x86_64-unknown-linux-gnu.url = "https://static.rust-lang.org/dist/2026-11-27/rustc-1.100.1-x86_64-unknown-linux-gnu.tar.gz";
+      };
+    };
+    expected = "1.100.1";
+  };
+
+  # Control: a manifest without a recognisable URL is null, not a guess.
+  testManifestRustcVersionUnknownIsNull = {
+    expr = map rustLib.manifestRustcVersion [{} {pkg.rustc.target.x.url = "https://example.invalid/rustc-nightly.tar.gz";}];
+    expected = [null null];
+  };
+
+  # `rust-version.workspace = true` with no root value is a manifest cargo
+  # refuses; refused here too rather than read as undeclared.
+  testInheritWithoutRootValueRefused = {
+    expr = refuses ((rustLib.mkWorkspace {root = fixtures + "/rv-orphan";}).rustVersion "crates/crate-d");
+    expected = true;
+  };
+
+  testViolationsNameTheHardCodedMember = {
+    expr = (rustLib.mkWorkspace {root = fixtures + "/rv-hard";}).rustVersionViolations "1.80.0";
+    expected = [{member = "crates/crate-a"; declared = "9.0";}];
+  };
+
+  testViolationsNameTheInheritingMember = {
+    expr = (rustLib.mkWorkspace {root = fixtures + "/rv-inherit";}).rustVersionViolations "1.80.0";
+    expected = [{member = "crates/crate-b"; declared = "9.0";}];
+  };
+
+  # Control for both: a toolchain at or above the declared version is clean,
+  # including when the declared version has fewer components than rustc's.
+  testNoViolationWhenToolchainIsNewEnough = {
+    expr = map (v: (rustLib.mkWorkspace {root = fixtures + "/rv-hard";}).rustVersionViolations v) ["9.0.0" "9.0" "10.1.0"];
+    expected = [[] [] []];
+  };
+
+  testRootValueWithoutInheritanceIsNotAViolation = {
+    expr = (rustLib.mkWorkspace {root = fixtures + "/rv-root-only";}).rustVersionViolations "1.80.0";
+    expected = [];
+  };
+
+  # Only the member above the toolchain is named.
+  testViolationsExcludeSatisfiedMembers = {
+    expr = map (v: v.member) ((rustLib.mkWorkspace {root = fixtures + "/rv-mixed";}).rustVersionViolations "1.80.0");
+    expected = ["crates/crate-high"];
+  };
 }

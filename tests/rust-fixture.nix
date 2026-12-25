@@ -36,6 +36,44 @@
     }).config.perSystem
     system;
 
+  # The checks of another fixture workspace, with the test check on.
+  checksOf = {
+    workspace,
+    checks ? {},
+  }:
+    ((inputs.flake-parts.lib.evalFlakeModule {inherit inputs;} {
+        systems = [system];
+        imports = [
+          (mod "pkgs")
+          (mod "project-root")
+          (mod "devshell")
+          (mod "rust")
+          {
+            _module.check = false;
+            jackpkgs.projectRoot = fixtures;
+            jackpkgs.rust = {
+              enable = true;
+              workspaceRoot = fixtures + "/${workspace}";
+            };
+            jackpkgs.checks.rust = lib.recursiveUpdate {test.enable = true;} checks;
+          }
+        ];
+      }).config.perSystem
+      system)
+    .checks;
+
+  good = checksOf {workspace = "good-test";};
+  badClippy = checksOf {workspace = "bad-clippy";};
+  badTest = checksOf {workspace = "bad-test";};
+
+  # A check that must fail, and whose log must name `needle`: the failure is
+  # the diagnostic asked for, not an unrelated build error.
+  refusedWith = name: drv: needle:
+    pkgs.runCommand "rust-fixture-${name}" {nativeBuildInputs = [pkgs.gnugrep];} ''
+      grep -q ${lib.escapeShellArg needle} ${pkgs.testers.testBuildFailure drv}/testBuildFailure.log
+      touch "$out"
+    '';
+
   ps = evalWith "all";
   rustLib = import ../lib/rust-workspace.nix {inherit lib;};
   tc = ps.jackpkgs.rust.toolchain;
@@ -54,6 +92,45 @@ in {
   build-greeter = ps.packages.greeter;
 
   clippy = ps.checks.rust-clippy;
+
+  # --- jackpkgs.checks.rust (ADR-058): each check refuses its own defect only ---
+
+  # The good workspace passes both checks.
+  checks-good-clippy = good.rust-clippy;
+  checks-good-test = good.rust-test;
+
+  # A clippy warning fails clippy and not the test check.
+  clippy-refuses-warning = refusedWith "clippy-refuses-warning" badClippy.rust-clippy "needless_return";
+  test-ignores-clippy-warning = badClippy.rust-test;
+
+  # A failing test fails the test check and not clippy.
+  test-refuses-failing-test = refusedWith "test-refuses-failing-test" badTest.rust-test "net_connects";
+  clippy-ignores-failing-test = badTest.rust-clippy;
+
+  # denyWarnings = false lets the warning through, but not a deny-level lint.
+  clippy-warning-allowed-when-not-denied =
+    (checksOf {
+      workspace = "bad-clippy";
+      checks.clippy.denyWarnings = false;
+    }).rust-clippy;
+  clippy-error-fails-when-not-denied = refusedWith "clippy-error-fails-when-not-denied" (checksOf {
+    workspace = "clippy-error";
+    checks.clippy.denyWarnings = false;
+  }).rust-clippy "eq_op";
+
+  # extraArgs reach cargo: excluding the only noisy member, and skipping the
+  # only failing test, make the same workspaces pass (the refusals above are
+  # their controls).
+  clippy-extra-args-exclude =
+    (checksOf {
+      workspace = "bad-clippy";
+      checks.clippy.extraArgs = ["--exclude" "noisy"];
+    }).rust-clippy;
+  test-extra-args-skip =
+    (checksOf {
+      workspace = "bad-test";
+      checks.test.extraArgs = ["--" "--skip" "net_connects"];
+    }).rust-test;
 
   runs-the-binary = pkgs.runCommand "rust-fixture-runs-the-binary" {} ''
     test "$(${ps.packages.hello}/bin/hello)" = "hello, rust"
